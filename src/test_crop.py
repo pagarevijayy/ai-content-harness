@@ -1,17 +1,27 @@
 from modules.region_detection import detect_active_region
-from modules.video_processing import crop_video
-from modules.video_processing import resize_to_vertical
+from modules.video_processing import crop_video, resize_to_vertical
 
-resize_to_vertical("output/cropped.mp4","output/vertical.mp4")
+video = "video2.mp4"
 
-video = "../data/video1.mp4"
+#  dynamic path
+input_video_path = f"../data/{video}"
 
-bbox = detect_active_region(video)
+print("Detecting active region...")
 
-x,y,w,h = bbox
+bbox = detect_active_region(input_video_path)
 
-crop_video(video, "../output/cropped.mp4", x,y,w,h)
+x, y, w, h = bbox
+
+print("Cropping video...")
+
+cropped_path = f"../output/{video}_cropped.mp4"
+
+crop_video(input_video_path, cropped_path, x, y, w, h)
 
 print("Cropping complete")
 
-resize_to_vertical("../output/cropped.mp4","../output/vertical.mp4")
+vertical_path = f"../output/{video}_vertical.mp4"
+
+resize_to_vertical(cropped_path, vertical_path)
+
+print("Vertical conversion complete")

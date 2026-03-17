@@ -1,7 +1,9 @@
 from modules.region_detection import detect_active_region
 from modules.video_processing import crop_video, resize_to_vertical
 from modules.transcription import extract_audio, transcribe_audio
-from modules.caption_generation import generate_caption
+from modules.ocr_extraction import extract_text_from_video
+from modules.vision_caption import generate_visual_caption
+from modules.caption_generation import generate_final_caption
 
 video_path = "videos/sample1.mp4"
 
@@ -29,6 +31,9 @@ transcript = transcribe_audio("output/audio.wav")
 
 print("Transcript:", transcript)
 
-caption = generate_caption(transcript)
+ocr_text = extract_text_from_video(video_path)
+visual_text = generate_visual_caption(video_path)
+
+caption = generate_final_caption(ocr_text, visual_text, transcript)
 
 print("Generated Caption:", caption)

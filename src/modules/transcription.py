@@ -5,6 +5,7 @@ def extract_audio(video_path, audio_path):
 
     command = [
         "ffmpeg",
+        "-y",
         "-i", video_path,
         "-vn",
         "-acodec", "pcm_s16le",
@@ -20,6 +21,6 @@ def transcribe_audio(audio_path):
 
     model = whisper.load_model("base")
 
-    result = model.transcribe(audio_path)
+    result = model.transcribe(audio_path, fp16=False)
 
     return result["text"]
