@@ -1,10 +1,11 @@
-from transformers import BlipProcessor, BlipForConditionalGeneration
+from transformers import BlipProcessor, BlipForConditionalGeneration, logging as hf_logging
 from PIL import Image
 import cv2
 
 processor = BlipProcessor.from_pretrained("Salesforce/blip-image-captioning-base")
 model = BlipForConditionalGeneration.from_pretrained("Salesforce/blip-image-captioning-base")
 
+hf_logging.set_verbosity_error()
 
 def extract_key_frames(video_path, sample_rate=60):
 
