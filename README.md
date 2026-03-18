@@ -165,7 +165,9 @@ Used for caption generation.
 ## 🧠 How It Works (Pipeline)
 
 ```
-Video Input
+Raw Video Input
+   ↓
+Active Region Detection → Video Cropping → Sanitized Video Output
    ↓
 Audio Extraction → Whisper → Transcript
    ↓
@@ -189,16 +191,20 @@ Final Reel Output 🎉
 ### Step 1: Activate environment
 ```
 source venv/bin/activate
+
+# To install local dependencies: 
+# pip install -r requirements.txt   
 ```
 
-### Step 2: Run caption pipeline
+### Step 2: Run local llm
 ```
-python test_caption.py
+ollama serve
+
 ```
 
-### Step 3: Generate reel
+### Step 3: Generate reel 
 ```
-python test_video_overlay.py
+python final_pipeline.py 
 ```
 
 ---

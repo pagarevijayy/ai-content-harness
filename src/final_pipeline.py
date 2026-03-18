@@ -1,3 +1,10 @@
+from rich.console import Console
+from rich.panel import Panel
+from rich import print
+
+console = Console()
+
+# ---- Imports ----
 from modules.video_region_detection import detect_active_region
 from modules.video_cropping import crop_video
 from modules.text_audio_transcription import extract_audio, transcribe_audio
@@ -6,7 +13,7 @@ from modules.text_vision_caption import generate_visual_caption
 from modules.caption_generation import generate_content
 from modules.video_edits_overlay import ReelGenerator
 
-# Disable warnings and logs
+# ---- Silence logs ----
 import os
 import logging
 import warnings
@@ -16,52 +23,68 @@ logging.getLogger("transformers").setLevel(logging.ERROR)
 logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1" 
+os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 
+# ---- Start ----
+console.rule("[bold cyan]🎬 AI Reel Generation Pipeline Started")
 
-print("------- PIPELINE STARTED -------")
-video_name = "video1"
-input_video_path = f"../data/{video_name}.mp4" #  dynamic path
+video_name = "video3"
+input_video_path = f"../data/{video_name}.mp4"
 
-print(">>> Detecting active region...")
+# ---- Step 1 ----
+console.print("🔍 [yellow]Detecting active region...[/yellow]")
 bbox = detect_active_region(input_video_path)
 x, y, w, h = bbox
-print(">>> Cropping video...")
-cropped__output_path = f"../output/{video_name}_cropped.mp4"
-crop_video(input_video_path, cropped__output_path, x, y, w, h)
-print(">>> ✅ Cropping complete")
 
-print(">>> Extracting audio...")
+# ---- Step 2 ----
+console.print("✂️ [yellow]Cropping video...[/yellow]")
+cropped_output_path = f"../output/{video_name}_cropped.mp4"
+crop_video(input_video_path, cropped_output_path, x, y, w, h)
+console.print("✅ [green]Cropping complete[/green]")
+
+# ---- Step 3 ----
+console.print("🔊 [yellow]Extracting audio...[/yellow]")
 extract_audio(input_video_path, f"../output/{video_name}_audio.wav")
-print(">>> Transcribing audio...")
-transcript_text = transcribe_audio(f"../output/{video_name}_audio.wav")
-print(">>> Generating OCR text...")
-ocr_text = extract_text_from_video(input_video_path)
-print(">>> Generating Visual Caption...")
-visual_text = generate_visual_caption(cropped__output_path)
 
-print(">>> Generating Final Caption...")
+console.print("🧠 [yellow]Transcribing audio...[/yellow]")
+transcript_text = transcribe_audio(f"../output/{video_name}_audio.wav")
+
+# ---- Step 4 ----
+console.print("🔎 [yellow]Extracting OCR text...[/yellow]")
+ocr_text = extract_text_from_video(input_video_path)
+
+console.print("👁️ [yellow]Generating visual caption...[/yellow]")
+visual_text = generate_visual_caption(cropped_output_path)
+
+# ---- Step 5 ----
+console.print("✨ [yellow]Generating AI content...[/yellow]")
 generated_caption = generate_content(ocr_text, transcript_text, visual_text)
 
 hook = generated_caption["best"]["hook"]
 caption = generated_caption["best"]["caption"]
 hashtags = generated_caption["best"]["hashtags"]
 
-print("\n\n------- FINAL OUTPUT -------")
-print("Hook:", hook)
-print("Caption:", caption)
-print("Hashtags:", hashtags)
+# ---- Step 6 ----
+console.print("🎨 [yellow]Rendering final reel...[/yellow]")
 
 FONT = "../assets/fonts/Poppins/Poppins-Bold.ttf"
-
 generator = ReelGenerator(font_path=FONT, use_blur=True)
 
+output_path = f"../output/{video_name}_final_output.mp4"
+
 generator.create_reel(
-    cropped__output_path, 
-    f"../output/{video_name}_final_output.mp4", 
+    cropped_output_path,
+    output_path,
     hook,
     "@technologypro.in",
     logo_path="../assets/logos/techpro.png"
 )
 
-print("------- PIPELINE ENDED -------")
+# ---- Final Output ----
+console.rule("[bold green]✅ Pipeline Completed")
+
+console.print(Panel(f"[bold cyan]{hook}[/bold cyan]", title="🎣 Hook"))
+console.print(Panel(caption, title="📝 Caption"))
+console.print(Panel(hashtags, title="🏷️ Hashtags"))
+
+console.print(f"\n📁 [bold green]Output saved at:[/bold green] {output_path}")
