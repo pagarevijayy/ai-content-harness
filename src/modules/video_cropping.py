@@ -3,14 +3,17 @@ import subprocess
 def crop_video(input_video, output_video, x, y, w, h):
 
     command = [
-        "ffmpeg",
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-i", input_video,
         "-filter:v", f"crop={w}:{h}:{x}:{y}",
         "-c:a", "copy",
         output_video
     ]
 
-    subprocess.run(command)
+    subprocess.run(command,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    check=True)
 
 
 # def resize_to_vertical(input_video, output_video):

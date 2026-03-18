@@ -95,7 +95,7 @@ class VideoProcessor:
             ]
 
         cmd = [
-            "ffmpeg", "-y",
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
             "-i", input_path, # Input 0: Video
             "-i", overlay_png,  # Input 1: Transparent UI
             "-filter_complex", ";".join(filters),
@@ -111,7 +111,10 @@ class VideoProcessor:
         ]
         
         print("🎬 Rendering video with Hardware Acceleration...")
-        subprocess.run(cmd, check=True)
+        subprocess.run(cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=True)
 
 class ReelGenerator:
     """The main entry point to keep your test script simple."""

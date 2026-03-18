@@ -5,7 +5,7 @@ def extract_audio(video_path, audio_path):
 
     command = [
         "ffmpeg",
-        "-y",
+        "-y", "-hide_banner", "-loglevel", "error",
         "-i", video_path,
         "-vn",
         "-acodec", "pcm_s16le",
@@ -14,7 +14,10 @@ def extract_audio(video_path, audio_path):
         audio_path
     ]
 
-    subprocess.run(command)
+    subprocess.run(command,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    check=True)
 
 
 def transcribe_audio(audio_path):

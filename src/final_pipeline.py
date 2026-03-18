@@ -18,12 +18,22 @@ import os
 import logging
 import warnings
 
-warnings.filterwarnings("ignore")
-logging.getLogger("transformers").setLevel(logging.ERROR)
-logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
-os.environ["TOKENIZERS_PARALLELISM"] = "false"
+# Env configs
 os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+os.environ["TRANSFORMERS_NO_ADVISORY_WARNINGS"] = "1"
+os.environ["TOKENIZERS_PARALLELISM"] = "false"
+os.environ["HF_TOKEN"] = "dummy"
+
+# Logging suppression
+logging.getLogger("transformers").setLevel(logging.ERROR)
+logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
+logging.getLogger("urllib3").setLevel(logging.ERROR)
+
+# Warning suppression
+warnings.filterwarnings("ignore")
+warnings.filterwarnings("ignore", message=".*tied weights.*")
+warnings.filterwarnings("ignore", message=".*UNEXPECTED.*")
 
 # ---- Start ----
 console.rule("[bold cyan]🎬 AI Reel Generation Pipeline Started")
