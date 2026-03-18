@@ -37,12 +37,15 @@ hook = content["best"]["hook"]
 
 # print("✅ Reel generated successfully")
 
-from modules.video_overlay import InstaReelEngine
+from modules.video_overlay import ReelGenerator
+
+FONT = "../assets/fonts/Poppins/Poppins-Bold.ttf"
 
 # Usage
-engine = InstaReelEngine(font_path="../assets/fonts/Poppins/Poppins-Bold.ttf")
+# Change use_blur=False if you want to go back to black bars
+generator = ReelGenerator(font_path=FONT, use_blur=True)
 
-engine.create_reel(
+generator.create_reel(
     f"../output/{video}_cropped.mp4", 
     f"../output/{video}_final.mp4", 
     hook,
