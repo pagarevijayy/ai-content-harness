@@ -1,211 +1,272 @@
-# Automated Social Media Content Creation System
+# 🎬 Social Media Reel Automation System (Computer Vision & NLP powered)
 
-## Overview
+## 🚀 Overview
+This project is a **local AI-powered pipeline** that transforms raw videos into **Instagram-ready reels** automatically.
 
-This project implements an automated pipeline for transforming raw
-videos into platform-ready short‑form social media content using
-computer vision, speech processing, and natural language processing
-techniques.
+It combines:
+- 🎥 Video processing (FFmpeg)
+- 🧠 AI-based caption & hook generation (LLMs)
+- 👁️ OCR + vision understanding
+- 🎨 Visual overlay rendering (production-style UI)
 
-The system detects the active region of interest in a video, performs
-intelligent cropping and resizing, extracts and transcribes audio, and
-generates context‑aware captions.
+---
 
-This work is part of the **M.Tech Software Engineering Dissertation
-Project (SEZG628T)** at **BITS Pilani -- Work Integrated Learning
-Programme (WILP)**.
+## 🎯 Features
 
-------------------------------------------------------------------------
+### ✅ Video Processing
+- Convert videos to **9:16 vertical format**
+- Smart scaling and cropping
+- Optional intelligent cropping (extensible)
 
-## Problem Statement
+### ✅ AI Content Generation
+- Hook generation (short attention-grabbing line)
+- Caption generation (engaging paragraph)
+- Hashtag generation
 
-Short‑form video platforms such as Instagram Reels and YouTube Shorts
-require content to be: - Cropped to vertical formats (9:16) - Centered
-around important visual regions - Accompanied by relevant captions and
-hooks
+### ✅ OCR + Audio + Vision
+- Extract text from video frames (OCR)
+- Transcribe audio (Whisper)
+- Generate visual captions (BLIP / vision model)
 
-Currently these steps are manual, repetitive, and dependent on
-third‑party tools.
+### ✅ Reel Rendering
+- Hook overlay (top)
+- CTA overlay (bottom)
+- Clean UI layout (centered, readable)
+- Multiline support via text files (no FFmpeg escaping issues)
 
-This project proposes an automated pipeline that: - Detects active
-regions in videos - Crops and resizes content automatically - Extracts
-and transcribes audio - Generates captions using NLP models
+---
 
-------------------------------------------------------------------------
-
-## System Architecture
-
-Raw Video → Active Region Detection (Computer Vision) → Content‑Aware
-Cropping → Aspect Ratio Normalization (9:16) → Audio Extraction →
-Speech‑to‑Text Transcription → Caption Generation → Final Processed
-Video + Caption
-
-------------------------------------------------------------------------
-
-## Core Technologies
-
-  -----------------------------------------------------------------------
-  Area                    Technique               Purpose
-  ----------------------- ----------------------- -----------------------
-  Computer Vision         Motion variance /       Detect active video
-                          saliency                region
-
-  Video Processing        FFmpeg                  Cropping, resizing,
-                                                  audio extraction
-
-  Speech Processing       Whisper                 Convert speech to text
-
-  NLP                     BART Transformer        Generate captions
-
-  System Design           Modular pipeline        Integration of
-                                                  components
-  -----------------------------------------------------------------------
-
-------------------------------------------------------------------------
-
-## Key Features
-
--   Automatic detection of active video regions
--   Intelligent cropping and vertical video conversion
--   Automatic speech‑to‑text transcription
--   Caption generation using transformer models
--   Modular system architecture
--   Local processing (privacy‑preserving)
-
-------------------------------------------------------------------------
-
-## Active Region Detection Method
-
-The system determines the Region of Interest (ROI) using temporal motion
-variance across sampled video frames.
-
-Steps: 1. Sample frames from the video. 2. Convert frames to grayscale.
-3. Compute variance across frames. 4. Regions with higher motion
-variance indicate active content. 5. The bounding box of the highest
-variance region is selected.
+## 🏗️ Project Structure
 
 ```
-Requirement.txt
+src/
+│
+├── modules/
+│   ├── caption_generation.py
+│   ├── transcription.py
+│   ├── ocr_extraction.py
+│   ├── video_overlay.py
+│
+├── test_caption.py
+├── test_video_overlay.py
+│
+├── assets/
+│   └── fonts/
+│
+├── output/
+└── data/
+```
 
+---
+
+## ⚙️ Tech Stack
+
+- Python 3.10+
+- FFmpeg
+- OpenCV
+- Tesseract OCR
+- Whisper (audio transcription)
+- HuggingFace Transformers / Ollama (LLM)
+- BLIP (image captioning)
+
+---
+
+## 📦 Python Dependencies (requirements.txt)
+
+```
 opencv-python
-numpy
-ffmpeg-python
-moviepy
-torch
-transformers
+pytesseract
 whisper
-scikit-image
-scikit-learn
-
-----------
-run venv - source venv/bin/activate
+transformers
+torch
+numpy
+Pillow
 ```
-------------------------------------------------------------------------
 
-## Caption Generation Approach
+---
 
-1.  Speech‑to‑Text\
-    Audio from the video is transcribed using Whisper.
+## ⚠️ System Dependencies (VERY IMPORTANT)
 
-2.  Text Summarization\
-    The transcript is summarized using a transformer‑based
-    sequence‑to‑sequence model (BART) to generate concise captions.
+These are NOT in requirements.txt — must be installed manually.
 
-Example:
+---
 
-Transcript: "In this video we explain Newton's third law..."
+### 🔥 1. FFmpeg (MANDATORY)
 
-Generated Caption: "Understanding Newton's Third Law in Everyday
-Physics"
+Used for:
+- video processing
+- audio extraction
+- text overlay rendering
 
-------------------------------------------------------------------------
+#### Install (Mac):
+```
+brew install ffmpeg
+```
 
-## Evaluation Methodology
+⚠️ Ensure `drawtext` is available:
+```
+ffmpeg -filters | grep drawtext
+```
 
-### Automatic Metrics
+---
 
--   Caption similarity (cosine similarity / ROUGE)
--   Processing time per video
+### 🔥 2. Tesseract OCR
 
-### Human Evaluation
+Used for extracting text from video frames.
 
-Outputs will be rated using a 1--5 scale:
+#### Install:
+```
+brew install tesseract
+```
 
-  Metric              Description
-  ------------------- --------------------------------
-  Cropping Accuracy   Important content retained
-  Caption Relevance   Caption reflects video meaning
-  Visual Quality      Overall output presentation
+Verify:
+```
+tesseract --version
+```
 
-------------------------------------------------------------------------
+---
 
-## Project Structure
+### 🔥 3. Fonts (CRITICAL for rendering)
 
-social_media_automation/
+System fonts may cause issues (missing glyphs ▢)
 
-videos/ sample1.mp4
+#### Recommended:
+- NotoSans-Bold.ttf
+- Poppins-Bold.ttf
 
-output/
+Place inside:
+```
+assets/fonts/
+```
 
-modules/ region_detection.py\
-video_processing.py\
-transcription.py\
-caption_generation.py\
-evaluation.py
+---
 
-pipeline.py\
-requirements.txt\
-README.md
+### 🔥 4. Whisper Model
 
-------------------------------------------------------------------------
+Downloaded automatically on first run.
 
-## Installation
+Location:
+```
+~/.cache/whisper/
+```
 
-Install dependencies
+---
 
-pip install -r requirements.txt
+### 🔥 5. HuggingFace / Ollama Models
 
-Install FFmpeg
+Used for caption generation.
 
-Ubuntu: sudo apt install ffmpeg
+#### Options:
+- Ollama (recommended for local)
+- HuggingFace Transformers
 
-Mac: brew install ffmpeg
+---
 
-Windows: Download from https://ffmpeg.org/download.html
+## 🧠 How It Works (Pipeline)
 
-------------------------------------------------------------------------
+```
+Video Input
+   ↓
+Audio Extraction → Whisper → Transcript
+   ↓
+Frame Sampling → OCR (Tesseract)
+   ↓
+Vision Model → Visual Caption
+   ↓
+Context Fusion
+   ↓
+LLM → Hook + Caption + Hashtags
+   ↓
+Video Rendering (FFmpeg)
+   ↓
+Final Reel Output 🎉
+```
 
-## Running the Pipeline
+---
 
-Place videos in the `videos` folder and run:
+## 🎬 Running the Project
 
-python pipeline.py
+### Step 1: Activate environment
+```
+source venv/bin/activate
+```
 
-Output will be saved inside the `output/` directory.
+### Step 2: Run caption pipeline
+```
+python test_caption.py
+```
 
-------------------------------------------------------------------------
+### Step 3: Generate reel
+```
+python test_video_overlay.py
+```
 
-## Limitations
+---
 
--   Caption accuracy depends on transcription quality
--   Complex multi‑subject videos may require more advanced detection
-    models
--   Sequential processing may increase runtime for large datasets
+## 🎨 Rendering Details
 
-------------------------------------------------------------------------
+- Uses `textfile=` instead of inline text (avoids escaping issues)
+- Dynamic text formatting (1–2 lines)
+- Clean centered layout
+- CTA positioned at bottom
+- Video scaled + cropped to fill frame
 
-## Future Work
+---
 
--   Face‑aware cropping
--   Multi‑object saliency detection
--   Automatic hashtag generation
--   Social media API integration
--   Reinforcement learning based video reframing
+## 🚧 Known Challenges (Solved)
 
-------------------------------------------------------------------------
+| Problem | Solution |
+|--------|--------|
+| FFmpeg text escaping | use textfile |
+| Newline rendering | real \n handling |
+| Missing glyphs ▢ | proper fonts |
+| Static layouts | dynamic Python calculation |
+| Black padding | scale + crop |
 
-## Author
+---
 
-Vijay Pagare\
-M.Tech Software Engineering\
-BITS Pilani -- Work Integrated Learning Programme
+## 🚀 Future Enhancements
+
+- 🎥 Animated overlays (fade, slide)
+- 🧠 Smart crop using OpenCV / object detection
+- 🎨 Multiple UI templates (viral, minimal, luxury)
+- 📱 Mobile-first layout tuning
+- ⚡ Faster rendering pipeline
+- 🤖 Fully automated posting
+
+---
+
+## 💡 Design Philosophy
+
+- Local-first (privacy + cost-efficient)
+- Lightweight (works on low-resource machines)
+- Modular (easy to extend)
+- Practical (real-world usable)
+
+---
+
+## 🧠 Author Notes
+
+This project is designed as a **production-grade system**, not a toy project.
+
+It demonstrates:
+- AI + CV integration
+- Video processing pipelines
+- Real-world system design
+- Automation for content creation
+
+---
+
+## 📌 Final Output
+
+🎬 Clean, engaging, publish-ready reels with:
+- hook
+- caption
+- hashtags
+- proper UI layout
+
+---
+
+## 📜 License
+
+MIT License (or your choice)
