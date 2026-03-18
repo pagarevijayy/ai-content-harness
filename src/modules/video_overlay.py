@@ -14,35 +14,40 @@ class InstaReelEngine:
         img = Image.new('RGBA', (720, 1280), (255, 255, 255, 0))
         draw = ImageDraw.Draw(img)
         
-        font_hook = ImageFont.truetype(self.font_path, 45)
+        # Setup Fonts
+        font_hook = ImageFont.truetype(self.font_path, 48)
         font_cta = ImageFont.truetype(self.font_path, 28)
         
         # 1. Wrap Hook Text
-        lines = textwrap.wrap(hook_text, width=20)
-        y_text = 220
+        lines = textwrap.wrap(hook_text, width=22)
         
+        # Start position for the hook
+        y_cursor = 220 
+        line_spacing_extra = 15 # ADJUST THIS to reduce/increase gap between lines
+
         with Pilmoji(img) as pil_draw:
             for line in lines:
-                # Use standard draw to get the bounding box for the background pill
-                # This avoids the 'Pilmoji' object has no attribute 'get_bbox' error
-                left, top, right, bottom = draw.textbbox((0, 0), line, font=font_hook)
-                w = right - left
-                h = bottom - top
+                # Get precise text dimensions
+                bbox = draw.textbbox((0, 0), line, font=font_hook)
+                w = bbox[2] - bbox[0]
+                h = bbox[3] - bbox[1]
                 
-                # Draw the "Pill" background (Semi-transparent black)
+                # Draw the "Pill" background
+                # We use a slightly smaller padding (20px) for a tighter look
                 draw.rounded_rectangle(
-                    [360 - w/2 - 25, y_text - 15, 360 + w/2 + 25, y_text + h + 15], 
-                    radius=20, 
+                    [360 - w/2 - 20, y_cursor - 10, 360 + w/2 + 20, y_cursor + h + 10], 
+                    radius=15, 
                     fill=(0, 0, 0, 180)
                 )
                 
-                # Draw the Text + Emoji
-                pil_draw.text((360, y_text), line, font=font_hook, fill="white", anchor="mm")
-                y_text += h + 45
+                # Draw text (using 'top' alignment for predictable spacing)
+                pil_draw.text((360, y_cursor), line, font=font_hook, fill="white", anchor="mt")
+                
+                # Move cursor down by the height of the text + our small gap
+                y_cursor += h + line_spacing_extra
 
-            # 2. Draw Handle/CTA at bottom
-            # Adding a tiny dark glow/shadow behind handle for readability
-            pil_draw.text((360, 1120), handle, font=font_cta, fill="white", anchor="mm")
+            # 2. Draw Handle at bottom
+            pil_draw.text((360, 1150), handle, font=font_cta, fill="white", anchor="mm")
 
         img.save(output_png)
         return output_png
@@ -50,17 +55,11 @@ class InstaReelEngine:
     def create_reel(self, input_path, output_path, hook, handle):
         overlay_img = self.create_ui_overlay(hook, handle)
         
-        # Get duration for the dynamic progress bar
-        cmd_dur = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", input_path]
-        duration = float(subprocess.check_output(cmd_dur).decode().strip())
-
-        # FFmpeg Filter Complex:
-        # Note the single quotes around the drawbox width 'iw*(t/duration)' 
-        # This is CRITICAL for the progress bar to move!
+        # 1. Define the filters clearly with matching labels
+        # [0:v] is video, [1:v] is the PNG overlay
         filters = [
-            f"scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(720-iw)/2:(1280-ih)/2:black[base]",
-            f"[base][1:v]overlay=0:0[combined]",
-            f"[combined]drawbox=x=0:y=ih-10:w='iw*(t/{duration})':h=10:color=white@0.9:t=fill[outv]"
+            f"[0:v]scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(720-iw)/2:(1280-ih)/2:black[vbase]",
+            f"[vbase][1:v]overlay=0:0[outv]" # Labeling the final result as [outv]
         ]
 
         cmd = [
