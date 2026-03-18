@@ -9,7 +9,7 @@ class UIBuilder:
     def __init__(self, font_path):
         self.font_path = font_path
 
-    def create_overlay(self, hook_text, handle, output_png="overlay.png"):
+    def create_overlay(self, hook_text, handle, logo_path=None, output_png="overlay.png"):
         # Create transparent canvas (720x1280)
         img = Image.new('RGBA', (720, 1280), (255, 255, 255, 0))
         draw = ImageDraw.Draw(img)
@@ -21,7 +21,7 @@ class UIBuilder:
         lines = textwrap.wrap(hook_text, width=20)
         
         y_cursor = 220 
-        line_spacing = 12  # TIGHT SPACING as requested
+        line_spacing = 15  # TIGHT SPACING as requested
 
         with Pilmoji(img) as pil_draw:
             for line in lines:
@@ -46,6 +46,25 @@ class UIBuilder:
             # 2. Draw Handle/CTA at bottom
             pil_draw.text((360, 1150), handle, font=font_cta, fill=(255, 255, 255, 204), anchor="mm")
 
+        # ADDING THE LOGO
+        if logo_path and os.path.exists(logo_path):
+            logo = Image.open(logo_path).convert("RGBA")
+            
+            # High-Quality Resize
+            banner_width = 280 
+            w_percent = (banner_width / float(logo.size[0]))
+            h_size = int((float(logo.size[1]) * float(w_percent)))
+            
+            # Use Resampling.LANCZOS for maximum sharpness
+            logo = logo.resize((banner_width, h_size), Image.Resampling.LANCZOS)
+            
+            # Position: 
+            logo_x = 50
+            logo_y = 80 # Adjust this to match your hook alignment
+            
+            # Paste using the logo itself as the mask for transparency
+            img.paste(logo, (logo_x, logo_y), logo)
+
         img.save(output_png)
         return output_png
 
@@ -57,7 +76,7 @@ class VideoProcessor:
     def process(self, input_path, overlay_png, output_path):
         # BUILD FILTER GRAPH
         if self.use_blur_bg:
-            # STYLE: Blurred Background (Viral Look)
+            # Blurred Background (Viral Look)
             filters = [
                 # Stream [bg]: scale to fill 720x1280 and blur
                 f"[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=20:10[bg]",
@@ -69,7 +88,7 @@ class VideoProcessor:
                 f"[base][1:v]overlay=0:0[outv]"
             ]
         else:
-            # STYLE: Classic Black Bars
+            # Classic black bars style
             filters = [
                 f"[0:v]scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(720-iw)/2:(1280-ih)/2:black[base]",
                 f"[base][1:v]overlay=0:0[outv]"
@@ -83,7 +102,9 @@ class VideoProcessor:
             "-map", "[outv]",
             "-map", "0:a?",
             "-c:v", "h264_videotoolbox", # Mac HW Accel
+            "-realtime", "1",
             "-b:v", "6000k",
+            "-profile:v", "main",
             "-c:a", "aac",
             "-b:a", "192k",
             output_path
@@ -98,8 +119,8 @@ class ReelGenerator:
         self.ui = UIBuilder(font_path)
         self.video = VideoProcessor(use_blur_bg=use_blur)
 
-    def create_reel(self, input_path, output_path, hook, handle):
-        overlay_png = self.ui.create_overlay(hook, handle)
+    def create_reel(self, input_path, output_path, hook, handle, logo_path):
+        overlay_png = self.ui.create_overlay(hook, handle, logo_path)
         self.video.process(input_path, overlay_png, output_path)
         
         if os.path.exists(overlay_png):

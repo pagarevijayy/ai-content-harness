@@ -49,5 +49,6 @@ generator.create_reel(
     f"../output/{video}_cropped.mp4", 
     f"../output/{video}_final.mp4", 
     hook,
-    "@technologypro.in"
+    "@technologypro.in",
+    logo_path="../assets/logos/techpro.png"
 )
