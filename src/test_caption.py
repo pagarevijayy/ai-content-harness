@@ -18,11 +18,11 @@ os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 
 
 from modules.caption_generation import generate_content
-from modules.transcription import extract_audio
-from modules.transcription import transcribe_audio
-from modules.ocr_extraction import clean_ocr_text, extract_text_from_video
-from modules.vision_caption import generate_visual_caption
-from modules.video_overlay import create_reel
+from modules.text_audio_transcription import extract_audio
+from modules.text_audio_transcription import transcribe_audio
+from modules.text_ocr_extraction import clean_ocr_text, extract_text_from_video
+from modules.text_vision_caption import generate_visual_caption
+from modules.video_edits_overlay import create_reel
 
 video = "video1.mp4"
 

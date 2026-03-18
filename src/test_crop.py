@@ -1,5 +1,5 @@
-from modules.region_detection import detect_active_region
-from modules.video_processing import crop_video, resize_to_vertical
+from modules.video_region_detection import detect_active_region
+from modules.video_cropping import crop_video, resize_to_vertical
 
 video = "video2.mp4"
 

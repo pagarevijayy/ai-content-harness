@@ -37,7 +37,7 @@ hook = content["best"]["hook"]
 
 # print("✅ Reel generated successfully")
 
-from modules.video_overlay import ReelGenerator
+from modules.video_edits_overlay import ReelGenerator
 
 FONT = "../assets/fonts/Poppins/Poppins-Bold.ttf"
 

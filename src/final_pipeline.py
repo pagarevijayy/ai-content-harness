@@ -1,8 +1,8 @@
-from modules.region_detection import detect_active_region
-from modules.video_processing import crop_video, resize_to_vertical
-from modules.transcription import extract_audio, transcribe_audio
-from modules.ocr_extraction import extract_text_from_video
-from modules.vision_caption import generate_visual_caption
+from modules.video_region_detection import detect_active_region
+from modules.video_cropping import crop_video, resize_to_vertical
+from modules.text_audio_transcription import extract_audio, transcribe_audio
+from modules.text_ocr_extraction import extract_text_from_video
+from modules.text_vision_caption import generate_visual_caption
 from modules.caption_generation import generate_final_caption
 
 video_path = "videos/sample1.mp4"
