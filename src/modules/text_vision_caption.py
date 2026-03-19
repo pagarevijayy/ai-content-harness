@@ -1,12 +1,16 @@
+import gc
 import os
 import re
+from contextlib import contextmanager
 
 import cv2
 import torch
 from PIL import Image
 from transformers import (
     AutoModelForCausalLM,
+    AutoModelForImageTextToText,
     AutoProcessor,
+    AutoTokenizer,
     BlipForConditionalGeneration,
     BlipProcessor,
     logging as hf_logging,
@@ -14,20 +18,24 @@ from transformers import (
 
 hf_logging.set_verbosity_error()
 
-VISION_BACKEND = os.getenv("VISION_BACKEND", "florence").lower()
-VISION_SAMPLES = int(os.getenv("VISION_SAMPLES", "3"))
-VISION_PROMPT = os.getenv(
-    "VISION_PROMPT",
-    "Describe the main action, subject, and visual context in this frame for a short-form social media reel."
-)
+VISION_BACKEND = os.getenv("VISION_BACKEND", "moondream").lower()
+VISION_SAMPLES = int(os.getenv("VISION_SAMPLES", "1"))
+VISION_DEBUG = os.getenv("VISION_DEBUG", "0") == "1"
+VISION_MAX_SIDE = int(os.getenv("VISION_MAX_SIDE", "384"))
 
+MOONDREAM_MODEL_ID = os.getenv("MOONDREAM_MODEL_ID", "vikhyatk/moondream2")
+MOONDREAM_REVISION = os.getenv("MOONDREAM_REVISION", "2025-01-09")
+SMOLVLM_MODEL_ID = os.getenv("SMOLVLM_MODEL_ID", "HuggingFaceTB/SmolVLM-256M-Instruct")
 BLIP_MODEL_ID = os.getenv("BLIP_MODEL_ID", "Salesforce/blip-image-captioning-base")
-FLORENCE_MODEL_ID = os.getenv("FLORENCE_MODEL_ID", "microsoft/Florence-2-base-ft")
-FLORENCE_TASK_PROMPT = "<MORE_DETAILED_CAPTION>"
 
-_backend_name = None
-_processor = None
-_model = None
+MOONDREAM_PROMPT = os.getenv(
+    "MOONDREAM_PROMPT",
+    "Describe the main subject, action, and setting in one sentence."
+)
+SMOLVLM_PROMPT = os.getenv(
+    "SMOLVLM_PROMPT",
+    "Describe the main subject, action, and setting in one short paragraph."
+)
 
 
 def get_device():
@@ -36,10 +44,21 @@ def get_device():
     return torch.device("cpu")
 
 
+def debug_log(message):
+    if VISION_DEBUG:
+        print(f"[vision-debug] {message}")
+
+
 def normalize_caption(text):
-    text = re.sub(r"\s+", " ", text or "").strip().lower()
-    text = re.sub(r"^(there is|there are)\s+", "", text)
-    return text
+    text = re.sub(r"\s+", " ", text or "").strip()
+    text = re.sub(r"^(there is|there are)\s+", "", text, flags=re.IGNORECASE)
+    text = re.sub(
+        r"\b(Science Explored|Twitter post|screenshot of a Twitter post)\b",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
+    return text.strip(" .")
 
 
 def extract_key_frames(video_path, samples=VISION_SAMPLES):
@@ -51,8 +70,7 @@ def extract_key_frames(video_path, samples=VISION_SAMPLES):
         cap.release()
         return frames
 
-    # Spread samples across the clip so process-heavy videos are better represented.
-    anchor_points = [0.2, 0.5, 0.8][:samples]
+    anchor_points = [0.2, 0.7][:samples]
 
     for anchor in anchor_points:
         frame_index = min(int(total_frames * anchor), max(total_frames - 1, 0))
@@ -68,100 +86,177 @@ def extract_key_frames(video_path, samples=VISION_SAMPLES):
     return frames
 
 
-def load_blip_backend():
-    processor = BlipProcessor.from_pretrained(BLIP_MODEL_ID)
-
-    config = BlipForConditionalGeneration.from_pretrained(BLIP_MODEL_ID).config
-    config.tie_word_embeddings = False
-
-    model = BlipForConditionalGeneration.from_pretrained(
-        BLIP_MODEL_ID,
-        config=config
-    )
-    model.config.tie_word_embeddings = False
-    model.eval()
-
-    return "blip", processor, model
+def prepare_frame_for_inference(frame):
+    frame = frame.copy()
+    frame.thumbnail((VISION_MAX_SIDE, VISION_MAX_SIDE), Image.Resampling.LANCZOS)
+    return frame
 
 
-def load_florence_backend():
-    processor = AutoProcessor.from_pretrained(FLORENCE_MODEL_ID, trust_remote_code=True)
-    model = AutoModelForCausalLM.from_pretrained(
-        FLORENCE_MODEL_ID,
-        trust_remote_code=True
-    )
-    model = model.to(get_device())
-    model.eval()
+class VisionBackend:
+    def __init__(self):
+        self.backend_name = None
+        self.model = None
+        self.processor = None
+        self.tokenizer = None
+        self.device = get_device()
 
-    return "florence", processor, model
-
-
-def get_backend():
-    global _backend_name, _processor, _model
-
-    if _backend_name and _processor is not None and _model is not None:
-        return _backend_name, _processor, _model
-
-    loaders = [load_florence_backend, load_blip_backend]
-    if VISION_BACKEND == "blip":
-        loaders = [load_blip_backend, load_florence_backend]
-
-    last_error = None
-
-    for loader in loaders:
+    @contextmanager
+    def load(self):
         try:
-            _backend_name, _processor, _model = loader()
-            return _backend_name, _processor, _model
-        except Exception as exc:
-            last_error = exc
+            self._load_backend()
+            yield self
+        finally:
+            self.unload()
 
-    raise RuntimeError(f"Unable to load any vision caption backend: {last_error}")
+    def _load_backend(self):
+        loaders = [self._load_moondream_backend, self._load_blip_backend]
+        if VISION_BACKEND == "blip":
+            loaders = [self._load_blip_backend, self._load_moondream_backend]
+        elif VISION_BACKEND == "smolvlm":
+            loaders = [self._load_smolvlm_backend, self._load_moondream_backend, self._load_blip_backend]
 
+        load_errors = []
 
-def caption_with_blip(frame, processor, model):
-    inputs = processor(frame, VISION_PROMPT, return_tensors="pt")
-    out = model.generate(**inputs, max_new_tokens=28)
-    return processor.decode(out[0], skip_special_tokens=True)
+        for loader in loaders:
+            try:
+                loader()
+                debug_log(f"loaded backend={self.backend_name} on device={self.device}")
+                return
+            except Exception as exc:
+                load_errors.append(f"{loader.__name__}: {exc}")
+                debug_log(f"backend load failed -> {loader.__name__}: {exc}")
+                self.unload()
 
+        raise RuntimeError("Unable to load any vision backend. " + " | ".join(load_errors))
 
-def caption_with_florence(frame, processor, model):
-    device = get_device()
-    inputs = processor(
-        text=FLORENCE_TASK_PROMPT,
-        images=frame,
-        return_tensors="pt"
-    )
-    inputs = {key: value.to(device) for key, value in inputs.items()}
+    def _load_moondream_backend(self):
+        self.backend_name = "moondream"
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            MOONDREAM_MODEL_ID,
+            revision=MOONDREAM_REVISION,
+            trust_remote_code=True,
+        )
+        torch_dtype = torch.float16 if self.device.type == "mps" else torch.float32
+        self.model = AutoModelForCausalLM.from_pretrained(
+            MOONDREAM_MODEL_ID,
+            revision=MOONDREAM_REVISION,
+            trust_remote_code=True,
+            torch_dtype=torch_dtype,
+        ).to(self.device)
+        self.model.eval()
 
-    generated_ids = model.generate(
-        input_ids=inputs["input_ids"],
-        pixel_values=inputs["pixel_values"],
-        max_new_tokens=64,
-        do_sample=False,
-        num_beams=2
-    )
-    generated_text = processor.batch_decode(generated_ids, skip_special_tokens=False)[0]
-    parsed = processor.post_process_generation(
-        generated_text,
-        task=FLORENCE_TASK_PROMPT,
-        image_size=frame.size
-    )
-    return parsed.get(FLORENCE_TASK_PROMPT, generated_text)
+    def _load_smolvlm_backend(self):
+        self.backend_name = "smolvlm"
+        self.processor = AutoProcessor.from_pretrained(
+            SMOLVLM_MODEL_ID,
+            do_resize=True,
+            size={"longest_edge": VISION_MAX_SIDE},
+        )
+        torch_dtype = torch.float16 if self.device.type == "mps" else torch.float32
+        self.model = AutoModelForImageTextToText.from_pretrained(
+            SMOLVLM_MODEL_ID,
+            torch_dtype=torch_dtype,
+        ).to(self.device)
+        self.model.eval()
+
+    def _load_blip_backend(self):
+        self.backend_name = "blip"
+        self.processor = BlipProcessor.from_pretrained(BLIP_MODEL_ID)
+
+        config = BlipForConditionalGeneration.from_pretrained(BLIP_MODEL_ID).config
+        config.tie_word_embeddings = False
+
+        self.model = BlipForConditionalGeneration.from_pretrained(
+            BLIP_MODEL_ID,
+            config=config,
+        ).to(self.device)
+        self.model.config.tie_word_embeddings = False
+        self.model.eval()
+
+    def unload(self):
+        if self.model is not None:
+            try:
+                self.model.to("cpu")
+            except Exception:
+                pass
+
+        self.model = None
+        self.processor = None
+        self.tokenizer = None
+        self.backend_name = None
+
+        gc.collect()
+        if torch.backends.mps.is_available():
+            torch.mps.empty_cache()
+
+    def caption_frame(self, frame):
+        prepared_frame = prepare_frame_for_inference(frame)
+        if self.backend_name == "moondream":
+            return self._caption_with_moondream(prepared_frame)
+        if self.backend_name == "smolvlm":
+            return self._caption_with_smolvlm(prepared_frame)
+        if self.backend_name == "blip":
+            return self._caption_with_blip(prepared_frame)
+        return ""
+
+    def _caption_with_moondream(self, frame):
+        if hasattr(self.model, "caption"):
+            result = self.model.caption(frame, length="normal")
+            if isinstance(result, dict):
+                return result.get("caption", "")
+            return str(result)
+
+        if hasattr(self.model, "encode_image") and hasattr(self.model, "answer_question"):
+            encoded_image = self.model.encode_image(frame)
+            result = self.model.answer_question(encoded_image, MOONDREAM_PROMPT, self.tokenizer)
+            if isinstance(result, dict):
+                return result.get("answer", result.get("caption", ""))
+            return str(result)
+
+        raise RuntimeError("Moondream backend does not expose a supported caption API.")
+
+    def _caption_with_smolvlm(self, frame):
+        conversation = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "image"},
+                    {"type": "text", "text": SMOLVLM_PROMPT},
+                ],
+            }
+        ]
+        prompt = self.processor.apply_chat_template(conversation, add_generation_prompt=True)
+        inputs = self.processor(text=prompt, images=[frame], return_tensors="pt")
+        inputs = {key: value.to(self.device) for key, value in inputs.items()}
+        output_ids = self.model.generate(**inputs, max_new_tokens=96, do_sample=False)
+        decoded = self.processor.batch_decode(output_ids, skip_special_tokens=True)[0]
+        if "Assistant:" in decoded:
+            decoded = decoded.split("Assistant:", 1)[1]
+        return decoded.strip()
+
+    def _caption_with_blip(self, frame):
+        inputs = self.processor(images=frame, return_tensors="pt")
+        inputs = {key: value.to(self.device) for key, value in inputs.items()}
+        output = self.model.generate(**inputs, max_new_tokens=28)
+        return self.processor.decode(output[0], skip_special_tokens=True)
 
 
 def generate_visual_caption(video_path):
-    backend_name, processor, model = get_backend()
     frames = extract_key_frames(video_path)
+    if not frames:
+        return ""
+
     captions = []
 
-    for frame in frames:
-        if backend_name == "florence":
-            caption = caption_with_florence(frame, processor, model)
-        else:
-            caption = caption_with_blip(frame, processor, model)
+    with VisionBackend().load() as backend:
+        debug_log(f"generate_visual_caption backend_name={backend.backend_name}")
 
-        caption = normalize_caption(caption)
-        if caption and caption not in captions:
-            captions.append(caption)
+        for frame in frames:
+            caption = normalize_caption(backend.caption_frame(frame))
+            if caption and caption not in captions:
+                captions.append(caption)
 
     return " ".join(captions)
+
+
+# later todo - choose best frame from candidates for captioning based on a score.
