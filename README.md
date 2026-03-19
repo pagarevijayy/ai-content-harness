@@ -204,7 +204,11 @@ ollama serve
 
 ### Step 3: Generate reel 
 ```
+# Raw pipeline: 
 python final_pipeline.py 
+
+# CLI:
+python run.py --video video1
 ```
 
 ---

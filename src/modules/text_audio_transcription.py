@@ -1,5 +1,8 @@
-import whisper
+import os
 import subprocess
+from functools import lru_cache
+
+import whisper
 
 def extract_audio(video_path, audio_path):
 
@@ -20,10 +23,19 @@ def extract_audio(video_path, audio_path):
     check=True)
 
 
+@lru_cache(maxsize=1)
+def get_whisper_model():
+    model_name = os.getenv("WHISPER_MODEL", "base")
+    return whisper.load_model(model_name)
+
+
 def transcribe_audio(audio_path):
-
-    model = whisper.load_model("base")
-
-    result = model.transcribe(audio_path, fp16=False)
+    model = get_whisper_model()
+    result = model.transcribe(
+        audio_path,
+        fp16=False,
+        verbose=False,
+        condition_on_previous_text=False
+    )
 
     return result["text"]

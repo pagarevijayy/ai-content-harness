@@ -8,7 +8,7 @@ console = Console()
 from modules.video_region_detection import detect_active_region
 from modules.video_cropping import crop_video
 from modules.text_audio_transcription import extract_audio, transcribe_audio
-from modules.text_ocr_extraction import extract_text_from_video
+from modules.text_ocr_extraction import clean_ocr_text, extract_text_from_video
 from modules.text_vision_caption import generate_visual_caption
 from modules.caption_generation import generate_content
 from modules.video_edits_overlay import ReelGenerator
@@ -38,7 +38,7 @@ warnings.filterwarnings("ignore", message=".*UNEXPECTED.*")
 # ---- Start ----
 console.rule("[bold cyan]🎬 AI Reel Generation Pipeline Started")
 
-video_name = "video3"
+video_name = "video5"
 input_video_path = f"../data/{video_name}.mp4"
 
 # ---- Step 1 ----
@@ -61,7 +61,8 @@ transcript_text = transcribe_audio(f"../output/{video_name}_audio.wav")
 
 # ---- Step 4 ----
 console.print("🔎 [yellow]Extracting OCR text...[/yellow]")
-ocr_text = extract_text_from_video(input_video_path)
+ocr_raw_text = extract_text_from_video(input_video_path)
+ocr_text = clean_ocr_text(ocr_raw_text)
 
 console.print("👁️ [yellow]Generating visual caption...[/yellow]")
 visual_text = generate_visual_caption(cropped_output_path)
