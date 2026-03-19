@@ -86,7 +86,7 @@ def main():
     ocr_raw = run_step("🔎 Extracting OCR", extract_text_from_video, input_video_path)
     ocr = extract_ocr_signals(ocr_raw)
 
-    visual = run_step("👁️ Generating vision caption", generate_visual_caption, cropped_output_path)
+    visual = run_step("👁️ Generating vision caption", generate_visual_caption, cropped_output_path, ocr)
 
     content = run_step("✨ Generating AI content", generate_content, ocr, transcript, visual, args.context)
 
