@@ -1,282 +1,245 @@
-# 🎬 Social Media Reel Automation System (Computer Vision & NLP powered)
+# Social Media Reel Automation System
 
-## 🚀 Overview
-This project is a **local AI-powered pipeline** that transforms raw videos into **Instagram-ready reels** automatically.
+Local AI pipeline for turning source videos into platform-ready vertical reels with:
+- cropped/reframed video
+- branded hook overlay
+- generated caption and hashtags
 
-It combines:
-- 🎥 Video processing (FFmpeg)
-- 🧠 AI-based caption & hook generation (LLMs)
-- 👁️ OCR + vision understanding
-- 🎨 Visual overlay rendering (production-style UI)
+The system is designed for short-form repost / explainer workflows where transcript, OCR, and visuals may each contribute different parts of the final understanding.
 
----
+## Current Pipeline
 
-## 🎯 Features
-
-### ✅ Video Processing
-- Convert videos to **9:16 vertical format**
-- Smart scaling and cropping
-- Optional intelligent cropping (extensible)
-
-### ✅ AI Content Generation
-- Hook generation (short attention-grabbing line)
-- Caption generation (engaging paragraph)
-- Hashtag generation
-
-### ✅ OCR + Audio + Vision
-- Extract text from video frames (OCR)
-- Transcribe audio (Whisper)
-- Generate visual captions (BLIP / vision model)
-
-### ✅ Reel Rendering
-- Hook overlay (top)
-- CTA overlay (bottom)
-- Clean UI layout (centered, readable)
-- Multiline support via text files (no FFmpeg escaping issues)
-
----
-
-## 🏗️ Project Structure
-
+```text
+Input Video
+  -> Active Region Detection
+  -> Cropping / 9:16 Reframing
+  -> Audio Extraction
+  -> Whisper Transcription
+  -> OCR on Original Video
+  -> Vision Caption on Cropped Video
+  -> Context Fusion
+  -> Local LLM Caption Generation
+  -> Final Reel Rendering
 ```
+
+## Core Design Choices
+
+- `OCR` runs on the original video so source overlays can provide topic hints.
+- `Vision` runs on the cropped video so branding/UI clutter is reduced.
+- `Caption generation` fuses transcript, OCR, vision, and optional user context.
+- The pipeline is local-first and modular.
+- Heavy models are unloaded after use where possible to reduce RAM pressure on 8GB machines.
+
+## Current AI Stack
+
+### Text Generation
+- `Ollama` for hook / caption / hashtag generation
+- default model in code: `qwen2.5:3b-instruct`
+
+### Audio Transcription
+- `openai-whisper`
+- default model in code: `base`
+
+### OCR
+- `Tesseract OCR`
+- OCR signals are compressed into:
+  - `topic_text`
+  - `category_hints`
+  - `branding_noise`
+
+### Vision Captioning
+The current vision module supports multiple backends:
+- `SmolVLM-500M-Instruct`
+- `Moondream2`
+- `BLIP`
+
+Current default:
+- `SmolVLM-500M-Instruct`
+
+Current practical recommendation:
+- `Moondream` for better quality on stronger hardware
+- `SmolVLM` as lighter middle-ground
+- `BLIP` as fallback
+
+## Memory Management
+
+The pipeline now includes partial memory cleanup for serial execution:
+
+- `Whisper` model is unloaded after transcription
+- `Vision` backend is loaded lazily and unloaded after visual captioning
+- OCR frame intermediates are released after use
+- `gc.collect()` is called in heavy steps
+- `torch.mps.empty_cache()` is used on Apple Silicon where applicable
+
+This is especially useful on 8GB Apple Silicon machines.
+
+## Repository Structure
+
+```text
 src/
-│
-├── modules/
-│   ├── caption_generation.py
-│   ├── transcription.py
-│   ├── ocr_extraction.py
-│   ├── video_overlay.py
-│
-├── test_caption.py
-├── test_video_overlay.py
-│
-├── assets/
-│   └── fonts/
-│
-├── output/
-└── data/
+  modules/
+    caption_generation.py
+    text_audio_transcription.py
+    text_ocr_extraction.py
+    text_vision_caption.py
+    video_region_detection.py
+    video_cropping.py
+    video_edits_overlay.py
+    utilities.py
+
+  run.py
+  final_pipeline.py
+  test_caption.py
+
+docs/
+  midsem_dissertation_report_draft.md
+  midsem_dissertation_report_college_format.md
+  video_evaluation_template.md
 ```
 
----
+## Setup
 
-## ⚙️ Tech Stack
+### Python
+- Python `3.10+` recommended for the main pipeline
+- Some experimental vision backends may require their own pinned env
 
-- Python 3.10+
-- FFmpeg
-- OpenCV
-- Tesseract OCR
-- Whisper (audio transcription)
-- HuggingFace Transformers / Ollama (LLM)
-- BLIP (image captioning)
+Install project deps:
 
----
-
-## 📦 Python Dependencies (requirements.txt)
-
-```
-opencv-python
-pytesseract
-whisper
-transformers
-torch
-numpy
-Pillow
+```bash
+pip install -r src/requirements.txt
 ```
 
----
+### System Dependencies
 
-## ⚠️ System Dependencies (VERY IMPORTANT)
+Install FFmpeg:
 
-These are NOT in requirements.txt — must be installed manually.
-
----
-
-### 🔥 1. FFmpeg (MANDATORY)
-
-Used for:
-- video processing
-- audio extraction
-- text overlay rendering
-
-#### Install (Mac):
-```
+```bash
 brew install ffmpeg
 ```
 
-⚠️ Ensure `drawtext` is available:
-```
-ffmpeg -filters | grep drawtext
-```
+Install Tesseract:
 
----
-
-### 🔥 2. Tesseract OCR
-
-Used for extracting text from video frames.
-
-#### Install:
-```
+```bash
 brew install tesseract
 ```
 
 Verify:
-```
+
+```bash
+ffmpeg -version
 tesseract --version
 ```
 
----
+### Ollama
 
-### 🔥 3. Fonts (CRITICAL for rendering)
+Start Ollama:
 
-System fonts may cause issues (missing glyphs ▢)
-
-#### Recommended:
-- NotoSans-Bold.ttf
-- Poppins-Bold.ttf
-
-Place inside:
-```
-assets/fonts/
-```
-
----
-
-### 🔥 4. Whisper Model
-
-Downloaded automatically on first run.
-
-Location:
-```
-~/.cache/whisper/
-```
-
----
-
-### 🔥 5. HuggingFace / Ollama Models
-
-Used for caption generation.
-
-#### Options:
-- Ollama (recommended for local)
-- HuggingFace Transformers
-
----
-
-## 🧠 How It Works (Pipeline)
-
-```
-Raw Video Input
-   ↓
-Active Region Detection → Video Cropping → Sanitized Video Output
-   ↓
-Audio Extraction → Whisper → Transcript
-   ↓
-Frame Sampling → OCR (Tesseract)
-   ↓
-Vision Model → Visual Caption
-   ↓
-Context Fusion
-   ↓
-LLM → Hook + Caption + Hashtags
-   ↓
-Video Rendering (FFmpeg)
-   ↓
-Final Reel Output 🎉
-```
-
----
-
-## 🎬 Running the Project
-
-### Step 1: Activate environment
-```
-source venv/bin/activate
-
-# To install local dependencies: 
-# pip install -r requirements.txt   
-```
-
-### Step 2: Run local llm
-```
+```bash
 ollama serve
-
 ```
 
-### Step 3: Generate reel 
-```
-# Raw pipeline: 
-python final_pipeline.py 
+Pull the default caption model if needed:
 
-# CLI:
+```bash
+ollama pull qwen2.5:3b-instruct
+```
+
+### Hugging Face Token
+
+Recommended for model downloads:
+
+```bash
+export HF_TOKEN=your_token_here
+```
+
+This improves authenticated rate limits and download reliability but does not remove limits entirely.
+
+## Running
+
+### Full pipeline
+
+From `src/`:
+
+```bash
 python run.py --video video1
 ```
 
----
+Optional extra topic guidance:
 
-## 🎨 Rendering Details
+```bash
+python run.py --video video1 --context "science explainer about infant depth perception"
+```
 
-- Uses `textfile=` instead of inline text (avoids escaping issues)
-- Dynamic text formatting (1–2 lines)
-- Clean centered layout
-- CTA positioned at bottom
-- Video scaled + cropped to fill frame
+### Vision caption test
 
----
+```bash
+python test_caption.py
+```
 
-## 🚧 Known Challenges (Solved)
+Useful env vars:
 
-| Problem | Solution |
-|--------|--------|
-| FFmpeg text escaping | use textfile |
-| Newline rendering | real \n handling |
-| Missing glyphs ▢ | proper fonts |
-| Static layouts | dynamic Python calculation |
-| Black padding | scale + crop |
+```bash
+VISION_BACKEND=smolvlm
+VISION_DEBUG=1
+VISION_SAMPLES=1
+VISION_CANDIDATES=3
+VISION_MAX_SIDE=384
+OLLAMA_MODEL=qwen2.5:3b-instruct
+WHISPER_MODEL=base
+```
 
----
+## Vision Backends
 
-## 🚀 Future Enhancements
+### SmolVLM
+- default backend in the current code
+- lower memory than Moondream
+- can still hallucinate on subtle scenes
 
-- 🎥 Animated overlays (fade, slide)
-- 🧠 Smart crop using OpenCV / object detection
-- 🎨 Multiple UI templates (viral, minimal, luxury)
-- 📱 Mobile-first layout tuning
-- ⚡ Faster rendering pipeline
-- 🤖 Fully automated posting
+### Moondream
+- better scene understanding in some explainers / science clips
+- significantly heavier on 8GB RAM
+- often better as a quality mode than a default mode on constrained hardware
 
----
+### BLIP
+- most stable / lightweight fallback
+- weakest semantic understanding
 
-## 💡 Design Philosophy
+## Current Limitations
 
-- Local-first (privacy + cost-efficient)
-- Lightweight (works on low-resource machines)
-- Modular (easy to extend)
-- Practical (real-world usable)
+- small local vision models can hallucinate or misread subtle scenes
+- transcript quality varies heavily by source audio
+- OCR can still include noisy source text
+- performance is acceptable for offline/batch use, not instant interactive editing
+- best backend may vary by video category
 
----
+## Recommended Evaluation Strategy
 
-## 🧠 Author Notes
+Do not judge the system on one video only.
 
-This project is designed as a **production-grade system**, not a toy project.
+Evaluate across multiple categories:
+- speech-heavy explainers
+- OCR-heavy science reels
+- silent process videos
+- commentary/news clips
 
-It demonstrates:
-- AI + CV integration
-- Video processing pipelines
-- Real-world system design
-- Automation for content creation
+Track for each video:
+- transcript usefulness
+- OCR usefulness
+- vision usefulness
+- final output quality
+- runtime
 
----
+Use the evaluation template in:
 
-## 📌 Final Output
+[docs/video_evaluation_template.md](/Users/pagarevijayy/Documents/BITS%20-%20MTech/Sem-4%20Dissertation/code-smva/docs/video_evaluation_template.md)
 
-🎬 Clean, engaging, publish-ready reels with:
-- hook
-- caption
-- hashtags
-- proper UI layout
+## Dissertation Notes
 
----
+This project is best described as a multimodal content automation system, not just a transcript summarizer.
 
-## 📜 License
+Key architectural idea:
+- transcript, OCR, and vision are noisy observers of the same video
+- their relative usefulness changes by video type
+- the system should fuse them dynamically instead of trusting one source blindly
 
-MIT License (or your choice)
+This framing is already reflected in the dissertation drafts in `docs/`.
