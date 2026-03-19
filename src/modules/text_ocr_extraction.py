@@ -37,6 +37,16 @@ def quality_words(text):
     return re.findall(r"[a-z]{3,}", text.lower())
 
 
+def normalize_prefix_key(text):
+    text = text.lower()
+    text = text.replace("_", " ")
+    text = re.sub(r"@\w+", " ", text)
+    text = re.sub(r"[^\w\s]", " ", text)
+    text = re.sub(r"\b[a-z]*\d+[a-z\d]*\b", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
 def compress_topic_chunks(chunks):
     compressed = []
 
@@ -78,6 +88,56 @@ def compress_topic_chunks(chunks):
 
     deduped_sentences.sort(key=len, reverse=True)
     return deduped_sentences[:2]
+
+
+def detect_repeated_prefix_words(chunks, max_prefix_words=3, min_repeats=2):
+    prefix_counts = {}
+    canonical_prefixes = []
+
+    for chunk in chunks:
+        normalized_chunk = normalize_prefix_key(chunk)
+        words = normalized_chunk.split()
+        for size in range(1, min(max_prefix_words, len(words)) + 1):
+            prefix = " ".join(words[:size]).strip()
+            if len(prefix) < 4:
+                continue
+
+            matched = False
+            for existing in canonical_prefixes:
+                if similarity(prefix, existing) > 0.86:
+                    prefix_counts[existing] = prefix_counts.get(existing, 0) + 1
+                    matched = True
+                    break
+
+            if not matched:
+                canonical_prefixes.append(prefix)
+                prefix_counts[prefix] = prefix_counts.get(prefix, 0) + 1
+
+    repeated = {
+        prefix for prefix, count in prefix_counts.items()
+        if count >= min_repeats
+    }
+
+    # Prefer longer repeated prefixes when overlaps exist.
+    return sorted(repeated, key=len, reverse=True)
+
+
+def strip_repeated_prefixes(chunks):
+    repeated_prefixes = detect_repeated_prefix_words(chunks)
+    cleaned_chunks = []
+
+    for chunk in chunks:
+        cleaned = chunk
+        for prefix in repeated_prefixes:
+            normalized_chunk = normalize_prefix_key(cleaned)
+            if normalized_chunk.startswith(prefix + " "):
+                words = cleaned.split()
+                prefix_word_count = len(prefix.split())
+                cleaned = " ".join(words[prefix_word_count:]).strip(" ,.-_")
+                break
+        cleaned_chunks.append(cleaned)
+
+    return cleaned_chunks
 
 
 def drop_header_like_prefix(text):
@@ -174,6 +234,7 @@ def extract_ocr_signals(text):
                     category_hints.append(word)
                     seen_categories.add(word)
 
+    topic_chunks = strip_repeated_prefixes(topic_chunks)
     topic_chunks = compress_topic_chunks(topic_chunks)
     topic_chunks = [drop_header_like_prefix(chunk) for chunk in topic_chunks]
 
