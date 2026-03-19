@@ -1,6 +1,7 @@
 import cv2
 import pytesseract
 import re
+from difflib import SequenceMatcher
 
 CATEGORY_HINTS = {
     "science", "tech", "technology", "biology", "physics", "chemistry",
@@ -27,6 +28,57 @@ def normalize_ocr_snippet(text):
     return text.strip()
 
 
+def similarity(a, b):
+    return SequenceMatcher(None, a, b).ratio()
+
+
+def quality_words(text):
+    return re.findall(r"[a-z]{3,}", text.lower())
+
+
+def compress_topic_chunks(chunks):
+    compressed = []
+
+    for chunk in chunks:
+        cleaned = re.sub(r"\s+", " ", chunk).strip(" ,.-")
+        if len(cleaned) < 8:
+            continue
+
+        words = quality_words(cleaned)
+        if len(words) < 5:
+            continue
+
+        if any(similarity(cleaned, existing) > 0.88 for existing in compressed):
+            continue
+
+        compressed.append(cleaned)
+
+    compressed.sort(key=len, reverse=True)
+
+    deduped_sentences = []
+    seen_sentence_keys = set()
+    for chunk in compressed:
+        sentences = re.split(r"(?<=[.!?])\s+|,\s+(?=[a-z])", chunk)
+        for sentence in sentences:
+            sentence = sentence.strip(" ,.-")
+            if len(sentence) < 12:
+                continue
+
+            words = quality_words(sentence)
+            if len(words) < 5:
+                continue
+
+            key = " ".join(words[:12])
+            if key in seen_sentence_keys:
+                continue
+
+            seen_sentence_keys.add(key)
+            deduped_sentences.append(sentence)
+
+    deduped_sentences.sort(key=len, reverse=True)
+    return deduped_sentences[:2]
+
+
 def strip_branding_and_extract_category(chunk):
     normalized = normalize_ocr_snippet(chunk)
     lowered = normalized.lower()
@@ -43,6 +95,8 @@ def strip_branding_and_extract_category(chunk):
         " ",
         lowered
     )
+    lowered = re.sub(r"\b[a-z]{1,2}\b", " ", lowered)
+    lowered = re.sub(r"\b[a-z]*\d+[a-z\d]*\b", " ", lowered)
     lowered = re.sub(r"\s+", " ", lowered).strip()
 
     words = lowered.split()
@@ -103,6 +157,8 @@ def extract_ocr_signals(text):
                 if word not in seen_categories:
                     category_hints.append(word)
                     seen_categories.add(word)
+
+    topic_chunks = compress_topic_chunks(topic_chunks)
 
     return {
         "topic_text": " ".join(topic_chunks).strip(),
