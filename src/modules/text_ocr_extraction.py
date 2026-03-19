@@ -1,6 +1,7 @@
 import cv2
 import pytesseract
 import re
+import gc
 from difflib import SequenceMatcher
 
 CATEGORY_HINTS = {
@@ -77,6 +78,21 @@ def compress_topic_chunks(chunks):
 
     deduped_sentences.sort(key=len, reverse=True)
     return deduped_sentences[:2]
+
+
+def drop_header_like_prefix(text):
+    words = text.split()
+    if len(words) < 5:
+        return text
+
+    prefix = words[:2]
+    suffix = words[2:]
+
+    # Generic heuristic for repeated short source/page labels appearing at the start.
+    if all(word.isalpha() and len(word) >= 4 for word in prefix) and len(" ".join(suffix)) > len(" ".join(prefix)) * 2:
+        return " ".join(suffix)
+
+    return text
 
 
 def strip_branding_and_extract_category(chunk):
@@ -159,6 +175,7 @@ def extract_ocr_signals(text):
                     seen_categories.add(word)
 
     topic_chunks = compress_topic_chunks(topic_chunks)
+    topic_chunks = [drop_header_like_prefix(chunk) for chunk in topic_chunks]
 
     return {
         "topic_text": " ".join(topic_chunks).strip(),
@@ -194,6 +211,9 @@ def extract_text_from_video(video_path, sample_seconds=1.5, max_samples=12):
         text = pytesseract.image_to_string(processed, config="--psm 6")
         normalized = normalize_ocr_snippet(text)
 
+        del processed
+        del frame
+
         if len(normalized) < 6:
             continue
 
@@ -205,6 +225,7 @@ def extract_text_from_video(video_path, sample_seconds=1.5, max_samples=12):
         sampled_texts.append(normalized)
 
     cap.release()
+    gc.collect()
 
     return " ".join(sampled_texts)
 

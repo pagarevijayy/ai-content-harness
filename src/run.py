@@ -31,7 +31,7 @@ from rich.panel import Panel
 
 from modules.video_region_detection import detect_active_region
 from modules.video_cropping import crop_video
-from modules.text_audio_transcription import extract_audio, transcribe_audio
+from modules.text_audio_transcription import extract_audio, transcribe_audio, unload_whisper_model
 from modules.text_ocr_extraction import clean_ocr_text, extract_ocr_signals, extract_text_from_video
 from modules.text_vision_caption import generate_visual_caption
 from modules.caption_generation import generate_content, ensure_ollama_model_available
@@ -82,6 +82,7 @@ def main():
     run_step("🔊 Extracting audio", extract_audio, input_video_path, f"../output/{video_name}_audio.wav")
 
     transcript = run_step("🧠 Transcribing audio", transcribe_audio, f"../output/{video_name}_audio.wav")
+    unload_whisper_model()
 
     ocr_raw = run_step("🔎 Extracting OCR", extract_text_from_video, input_video_path)
     ocr = extract_ocr_signals(ocr_raw)

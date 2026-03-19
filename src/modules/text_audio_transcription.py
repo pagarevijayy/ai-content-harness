@@ -1,8 +1,10 @@
 import os
 import subprocess
+import gc
 from functools import lru_cache
 
 import whisper
+import torch
 
 def extract_audio(video_path, audio_path):
 
@@ -27,6 +29,13 @@ def extract_audio(video_path, audio_path):
 def get_whisper_model():
     model_name = os.getenv("WHISPER_MODEL", "base")
     return whisper.load_model(model_name)
+
+
+def unload_whisper_model():
+    get_whisper_model.cache_clear()
+    gc.collect()
+    if torch.backends.mps.is_available():
+        torch.mps.empty_cache()
 
 
 def transcribe_audio(audio_path):

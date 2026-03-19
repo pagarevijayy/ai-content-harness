@@ -6,18 +6,15 @@ from modules.text_vision_caption import generate_visual_caption
 
 video = "video1"
 
-# extract_audio(f"../output/{video}_vertical.mp4", f"../output/{video}_audio.wav")
+print("---------------- Audio transcription START ------------------")
 
-# print("Audio extracted")
+extract_audio(f"../data/{video}.mp4", f"../output/{video}_audio.wav")
 
-# transcript_text = transcribe_audio(f"../output/{video}_audio.wav")
+print("Audio extracted")
 
-# print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
-# print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
+transcript_text = transcribe_audio(f"../output/{video}_audio.wav")
 
-# print("---------------- Audio transcription START ------------------")
-
-# # print(transcript_text)
+print(f"transcript_text - {transcript_text}")
 
 print("---------------- OCR extraction START ------------------")
 
