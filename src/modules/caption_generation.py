@@ -454,10 +454,24 @@ def build_context_payload(ocr, transcript, vision, user_context=""):
     else:
         sections = []
 
-    if sections:
-        return "\n".join(f"{label}: {value}" for label, value, _ in sections)
+    low_confidence = False
+    if useful_candidates:
+        top_score = useful_candidates[0][2]
+        strong_sources = sum(1 for _, _, score in useful_candidates if score >= 4)
+        low_confidence = top_score < 4 or (strong_sources == 0 and len(useful_candidates) <= 2)
+    else:
+        low_confidence = True
 
-    return "Spoken content: short video with limited text context available."
+    if sections:
+        return {
+            "context_text": "\n".join(f"{label}: {value}" for label, value, _ in sections),
+            "low_confidence": low_confidence,
+        }
+
+    return {
+        "context_text": "Spoken content: short video with limited text context available.",
+        "low_confidence": True,
+    }
 
 
 # =========================
@@ -752,7 +766,7 @@ def is_valid_output(hook, caption, hashtags):
     )
 
 
-def salvage_output(hook, caption, hashtags, context):
+def salvage_output(hook, caption, hashtags, context, low_confidence=False):
     hook = format_hook_text(hook)
     caption = truncate_to_complete_sentences(caption) or to_single_paragraph(caption)
     hashtags = normalize_hashtags(hashtags)
@@ -773,15 +787,21 @@ def salvage_output(hook, caption, hashtags, context):
     if not hashtags or hashtags.count("#") < 3:
         hashtags = fallback_hashtags(context)
 
+    if low_confidence and hook:
+        hook = format_hook_text(re.sub(r"[!?]+", "", hook))
+
+    if low_confidence and caption:
+        caption = to_single_paragraph(caption)
+
     return {
-        "style": detect_style(hook, caption),
-        "hook": hook or "Here’s What Happens",
-        "caption": caption or "A short, clear moment worth sharing.",
+        "style": "informative" if low_confidence else detect_style(hook, caption),
+        "hook": hook or ("Take a look!👀" if low_confidence else "Wait for the End 🤯"),
+        "caption": caption or "Wait for the End 🤯",
         "hashtags": hashtags
     }
 
 
-def fallback_output(context):
+def fallback_output(context, low_confidence=False):
     words = compact_whitespace(context).split()
     caption = " ".join(words[:36]).strip()
 
@@ -790,8 +810,8 @@ def fallback_output(context):
 
     return {
         "style": "informative",
-        "hook": "Here’s What Stands Out",
-        "caption": caption or "A short, clear moment worth sharing.",
+        "hook": "Take a look!👀" if low_confidence else "Wait for the End 🤯",
+        "caption": caption or "Wait for the End 🤯",
         "hashtags": fallback_hashtags(context)
     }
 
@@ -800,7 +820,7 @@ def fallback_output(context):
 # STYLE PROMPT
 # =========================
 
-def build_prompt(context):
+def build_prompt(context, low_confidence=False):
     return f"""
 You are a high-quality Instagram reel strategist writing for strong retention.
 
@@ -856,6 +876,7 @@ Rules:
 - Hooks should feel attention-worthy and natural; surprise, shock, or wonder can work when supported by the evidence
 - Build hashtags from the core nouns, subject, process, or central idea in the caption
 - Prefer specific topic hashtags that emerge from the evidence over broad generic tags
+{"- Low-confidence mode is active: prefer plain factual description over explanation or interpretation\n- Do not infer causes, mechanisms, motives, or hidden details unless clearly supported\n- If the evidence is weak, describe only what is directly supported by the available context" if low_confidence else ""}
 
 Output format:
 Hook:
@@ -869,8 +890,10 @@ Hashtags:
 # =========================
 
 def generate_content(ocr_text, transcript, vision_caption, user_context=""):
-    context = build_context_payload(ocr_text, transcript, vision_caption, user_context=user_context)
-    prompt = build_prompt(context)
+    context_bundle = build_context_payload(ocr_text, transcript, vision_caption, user_context=user_context)
+    context = context_bundle["context_text"]
+    low_confidence = context_bundle["low_confidence"]
+    prompt = build_prompt(context, low_confidence=low_confidence)
 
     candidates = []
     salvage_candidates = []
@@ -878,11 +901,11 @@ def generate_content(ocr_text, transcript, vision_caption, user_context=""):
     for _ in range(2):
         output = generate_response(prompt)
         hook, caption, hashtags = parse_output(output)
-        salvage_candidates.append(salvage_output(hook, caption, hashtags, context))
+        salvage_candidates.append(salvage_output(hook, caption, hashtags, context, low_confidence=low_confidence))
 
         if is_valid_output(hook, caption, hashtags):
             candidates.append({
-                "style": detect_style(hook, caption),
+                "style": "informative" if low_confidence else detect_style(hook, caption),
                 "hook": hook,
                 "caption": to_single_paragraph(caption),
                 "hashtags": hashtags,
@@ -893,7 +916,7 @@ def generate_content(ocr_text, transcript, vision_caption, user_context=""):
         for candidate in salvage_candidates:
             if candidate["hook"] and candidate["caption"]:
                 return {"best": candidate}
-        return {"best": fallback_output(context)}
+        return {"best": fallback_output(context, low_confidence=low_confidence)}
 
     best_output = max(candidates, key=lambda item: item["score"])
     best_output.pop("score", None)

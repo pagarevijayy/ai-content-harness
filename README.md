@@ -170,6 +170,12 @@ Optional extra topic guidance:
 python run.py --video video1 --context "science explainer about infant depth perception"
 ```
 
+`--context` is optional, but strongly recommended for ambiguous or low-signal clips where transcript, OCR, and vision are all partial or noisy. It is especially useful for:
+- DIY / reuse videos
+- reposted clips with weak audio
+- videos where the main action is visually subtle
+- cases where you already know the intended angle and want the generated caption to stay grounded
+
 ### Vision caption test
 
 ```bash
@@ -209,6 +215,7 @@ WHISPER_MODEL=base
 - small local vision models can hallucinate or misread subtle scenes
 - transcript quality varies heavily by source audio
 - OCR can still include noisy source text
+- some videos remain ambiguous without human grounding, so optional user context can materially improve output quality
 - performance is acceptable for offline/batch use, not instant interactive editing
 - best backend may vary by video category
 
