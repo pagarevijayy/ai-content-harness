@@ -1,5 +1,5 @@
 # CLI tool to run the entire pipeline for generating AI reels from input videos along with timestamps.
-
+import os
 import argparse
 from pathlib import Path
 import time
@@ -34,7 +34,7 @@ def main():
     parser.add_argument("--font", default="../assets/fonts/Poppins/Poppins-Bold.ttf")
     parser.add_argument("--logo_path", default="../assets/logos/techpro.png", help="Path to logo image for overlay")
     parser.add_argument("--context", default="", help="Optional extra context about the video topic, audience, or intended angle")
-    parser.add_argument("--blur", default="False", help="Should the background of video be blurred effect or black")
+    parser.add_argument("--blur", default=False, help="Should the background of video be blurred effect or black")
 
     args = parser.parse_args()
 
@@ -42,6 +42,7 @@ def main():
     blur = args.blur or False
     input_video_path = f"../data/{video_name}.mp4"
     cropped_output_path = f"../output/{video_name}_cropped.mp4"
+    extracted_audio_path = f"../output/{video_name}_audio.wav"
     output_path = f"../output/{video_name}_final.mp4"
 
     console.rule("[bold cyan]🎬 Reel Generation Started")
@@ -55,9 +56,9 @@ def main():
 
     run_step("✂️ Cropping video", crop_video, input_video_path, cropped_output_path, x, y, w, h)
 
-    run_step("🔊 Extracting audio", extract_audio, input_video_path, f"../output/{video_name}_audio.wav")
+    run_step("🔊 Extracting audio", extract_audio, input_video_path, extracted_audio_path)
 
-    transcript = run_step("🧠 Transcribing audio", transcribe_audio, f"../output/{video_name}_audio.wav")
+    transcript = run_step("🧠 Transcribing audio", transcribe_audio, extracted_audio_path)
     console.print(Panel(transcript, title="Transcription"))
     unload_whisper_model()
 
@@ -98,6 +99,9 @@ def main():
 
     console.print(f"\n📁 Output: [bold green]{output_path}[/bold green]")
 
+    # Intermediate data cleanup
+    os.remove(cropped_output_path)
+    os.remove(extracted_audio_path)
 
 if __name__ == "__main__":
     main()

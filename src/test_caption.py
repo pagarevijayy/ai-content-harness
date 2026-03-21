@@ -7,6 +7,7 @@ from modules.video_cropping import crop_video
 from modules.video_region_detection import detect_active_region
 
 import argparse
+import os
 from rich.console import Console
 from rich.panel import Panel
 from rich.pretty import Pretty
@@ -24,19 +25,20 @@ video = args.video
 user_context = args.context
 
 input_video_path = f"../data/{video}.mp4"
+extracted_audio_path = f"../output/{video}_audio.wav"
 
 # video cropping 
 bbox = detect_active_region(input_video_path)
 x, y, w, h = bbox
-cropped_path = f"../output/{video}_cropped.mp4"
+cropped_output_path = f"../output/{video}_cropped.mp4"
 
-crop_video(input_video_path, cropped_path, x, y, w, h)
+crop_video(input_video_path, cropped_output_path, x, y, w, h)
 
 print("[green]🧠 Transcribing audio...")
 
-extract_audio(input_video_path, f"../output/{video}_audio.wav")
+extract_audio(input_video_path, extracted_audio_path)
 
-transcript_text = transcribe_audio(f"../output/{video}_audio.wav")
+transcript_text = transcribe_audio(extracted_audio_path)
 
 print(Panel(transcript_text, title="transcription"))
 
@@ -63,3 +65,7 @@ if user_context:
 content = generate_content(ocr_signals, transcript_text, vision_caption, user_context)
 
 print(Panel(Pretty(content), title="GEN AI Caption"))
+
+# Cleanup
+os.remove(cropped_output_path)
+os.remove(extracted_audio_path)
