@@ -101,8 +101,8 @@ class UIBuilder:
                         self.canvas_width / 2 + longest_line_width / 2 + self.hook_side_padding,
                         y_cursor + height + self.hook_vertical_padding,
                     ],
-                    radius=20, 
-                    fill=(0, 0, 0, 180) # Semi-transparent black
+                    radius=0, 
+                    fill=(0, 0, 0, 200) # semi-transparent black (RBGA)
                 )
 
                 pil_draw.text((self.canvas_width / 2, y_cursor), line, font=font_hook, fill="white", anchor="mt")
