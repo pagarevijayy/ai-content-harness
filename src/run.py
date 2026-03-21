@@ -1,33 +1,11 @@
 # CLI tool to run the entire pipeline for generating AI reels from input videos along with timestamps.
 
-# ---- Silence logs ----
-import os
-import logging
-import warnings
-
-# Env configs
-os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
-os.environ["TRANSFORMERS_NO_ADVISORY_WARNINGS"] = "1"
-os.environ["TOKENIZERS_PARALLELISM"] = "false"
-os.environ["HF_TOKEN"] = "dummy"
-
-# Logging suppression
-logging.getLogger("transformers").setLevel(logging.ERROR)
-logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
-logging.getLogger("urllib3").setLevel(logging.ERROR)
-
-# Warning suppression
-warnings.filterwarnings("ignore")
-warnings.filterwarnings("ignore", message=".*tied weights.*")
-warnings.filterwarnings("ignore", message=".*UNEXPECTED.*")
-
-
 import argparse
 from pathlib import Path
 import time
 from rich.console import Console
 from rich.panel import Panel
+from rich.pretty import Pretty
 
 from modules.video_region_detection import detect_active_region
 from modules.video_cropping import crop_video
@@ -55,11 +33,7 @@ def main():
     parser.add_argument("--handle", default="@technologypro.in", help="Page handle")
     parser.add_argument("--font", default="../assets/fonts/Poppins/Poppins-Bold.ttf")
     parser.add_argument("--logo_path", default="../assets/logos/techpro.png", help="Path to logo image for overlay")
-    parser.add_argument(
-        "--context",
-        default="",
-        help="Optional extra context about the video topic, audience, or intended angle"
-    )
+    parser.add_argument("--context", default="", help="Optional extra context about the video topic, audience, or intended angle")
 
     args = parser.parse_args()
 
@@ -82,12 +56,15 @@ def main():
     run_step("🔊 Extracting audio", extract_audio, input_video_path, f"../output/{video_name}_audio.wav")
 
     transcript = run_step("🧠 Transcribing audio", transcribe_audio, f"../output/{video_name}_audio.wav")
+    console.print(Panel(transcript, title="Transcription"))
     unload_whisper_model()
 
     ocr_raw = run_step("🔎 Extracting OCR", extract_text_from_video, input_video_path)
     ocr = extract_ocr_signals(ocr_raw)
+    console.print(Panel(Pretty(ocr, expand_all=True), title="OCR"))
 
     visual = run_step("👁️ Generating vision caption", generate_visual_caption, cropped_output_path, ocr)
+    console.print(Panel(visual, title="Visual Caption"))
 
     content = run_step("✨ Generating AI content", generate_content, ocr, transcript, visual, args.context)
 
@@ -109,11 +86,10 @@ def main():
     
     end_time = time.time()
     total_time = end_time - start_time
-    print(f"\n [green]✔ ⏱️ Total Pipeline Time: {format_time(total_time)} [/green]")
+    console.print(f"\n [bold green]✔ ⏱️ Total Pipeline Time: {format_time(total_time)} [/bold green]")
 
     # ---- OUTPUT ----
     console.rule("[bold green]✅ Completed")
-
     console.print(Panel(hook, title="🎣 Hook"))
     console.print(Panel(caption, title="📝 Caption"))
     console.print(Panel(hashtags, title="🏷️ Hashtags"))

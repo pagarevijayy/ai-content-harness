@@ -12,6 +12,7 @@ MAX_TRANSCRIPT_WORDS = 120
 MAX_OCR_WORDS = 40
 MAX_VISION_WORDS = 24
 MAX_USER_CONTEXT_WORDS = 80
+MAX_PRIMARY_EVIDENCE_WORDS = 55
 
 
 def compact_whitespace(text):
@@ -34,6 +35,24 @@ def clean_output_text(text):
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
+
+
+def to_single_paragraph(text):
+    return re.sub(r"\s*\n\s*", " ", clean_output_text(text)).strip()
+
+
+def truncate_to_complete_sentences(text):
+    text = to_single_paragraph(text)
+    if not text:
+        return ""
+
+    matches = list(re.finditer(r"[^.!?]+[.!?]", text))
+    if matches:
+        completed = " ".join(match.group(0).strip() for match in matches).strip()
+        if completed:
+            return completed
+
+    return ""
 
 
 def format_hook_text(text):
@@ -79,6 +98,20 @@ def count_meaningful_words(words):
     return sum(1 for word in words if len(word) >= 4 and word not in stopwords)
 
 
+def extract_keywords(text):
+    stopwords = {
+        "the", "a", "an", "and", "or", "but", "if", "then", "that", "this", "these",
+        "those", "is", "are", "was", "were", "be", "been", "being", "to", "of", "in",
+        "on", "for", "with", "at", "by", "from", "as", "it", "its", "into", "than",
+        "there", "their", "them", "they", "you", "your", "while", "when", "what", "how"
+    }
+    words = tokenize_words(text)
+    return {
+        word for word in words
+        if len(word) >= 4 and word not in stopwords
+    }
+
+
 def generic_context_penalty(text):
     lowered = (text or "").lower()
     generic_phrases = {
@@ -86,6 +119,68 @@ def generic_context_penalty(text):
         "good caption", "write a caption", "social media post"
     }
     return sum(1 for phrase in generic_phrases if phrase in lowered)
+
+
+def contradictory_vision_penalty(vision_text, transcript_text="", ocr_text="", user_context=""):
+    vision_lower = (vision_text or "").lower()
+    if not vision_lower:
+        return 0
+
+    vision_keywords = extract_keywords(vision_lower)
+    if len(vision_keywords) < 4:
+        return 0
+
+    transcript_keywords = extract_keywords(transcript_text)
+    ocr_keywords = extract_keywords(ocr_text)
+    user_keywords = extract_keywords(user_context)
+
+    transcript_overlap = len(vision_keywords & transcript_keywords)
+    ocr_overlap = len(vision_keywords & ocr_keywords)
+    user_overlap = len(vision_keywords & user_keywords)
+
+    strong_other_sources = 0
+    if len(transcript_keywords) >= 4:
+        strong_other_sources += 1
+    if len(ocr_keywords) >= 4:
+        strong_other_sources += 1
+    if len(user_keywords) >= 4:
+        strong_other_sources += 1
+
+    supported_sources = 0
+    if transcript_overlap >= 2:
+        supported_sources += 1
+    if ocr_overlap >= 2:
+        supported_sources += 1
+    if user_overlap >= 2:
+        supported_sources += 1
+
+    if strong_other_sources >= 2 and supported_sources == 0:
+        return 3
+    if strong_other_sources >= 1 and supported_sources == 0:
+        return 1
+
+    return 0
+
+
+def should_drop_vision_source(vision_text, transcript_text="", ocr_text="", user_context=""):
+    vision_keywords = extract_keywords(vision_text)
+    if len(vision_keywords) < 4:
+        return False
+
+    transcript_keywords = extract_keywords(transcript_text)
+    ocr_keywords = extract_keywords(ocr_text)
+    user_keywords = extract_keywords(user_context)
+
+    strong_text_sources = sum(
+        1 for keywords in [transcript_keywords, ocr_keywords, user_keywords]
+        if len(keywords) >= 4
+    )
+    supporting_sources = sum(
+        1 for keywords in [transcript_keywords, ocr_keywords, user_keywords]
+        if len(vision_keywords & keywords) >= 2
+    )
+
+    return strong_text_sources >= 2 and supporting_sources == 0
 
 
 def compress_transcript_text(text):
@@ -112,6 +207,11 @@ def compress_transcript_text(text):
         kept.append(normalized)
 
     return trim_to_words(" ".join(kept), MAX_TRANSCRIPT_WORDS)
+
+
+def compress_primary_evidence_text(text):
+    words = compact_whitespace(text).split()
+    return " ".join(words[:MAX_PRIMARY_EVIDENCE_WORDS]).strip()
 
 
 def estimate_source_quality(text, source_name):
@@ -209,14 +309,35 @@ def build_context_payload(ocr, transcript, vision, user_context=""):
     ocr_clean = compress_ocr_text(ocr)
     ocr_category_hints = compress_ocr_category_hints(ocr)
     vision_clean = trim_to_words(clean_context_text(vision), MAX_VISION_WORDS)
+    vision_score = estimate_source_quality(vision_clean, "vision") - contradictory_vision_penalty(
+        vision_clean,
+        transcript_text=transcript_clean,
+        ocr_text=f"{ocr_clean} {ocr_category_hints}".strip(),
+        user_context=user_context_clean
+    )
 
     candidates = [
         ("User guidance", user_context_clean, estimate_source_quality(user_context_clean, "user_context")),
         ("Spoken content", transcript_clean, estimate_source_quality(transcript_clean, "transcript")),
         ("On-screen topic text", ocr_clean, estimate_source_quality(ocr_clean, "ocr")),
         ("OCR category hints", ocr_category_hints, estimate_source_quality(ocr_category_hints, "ocr")),
-        ("Visual scene", vision_clean, estimate_source_quality(vision_clean, "vision"))
+        ("Visual scene", vision_clean, vision_score)
     ]
+
+    score_map = {label: score for label, _, score in candidates}
+    strong_transcript = score_map.get("Spoken content", 0) >= 4
+    strong_ocr = max(
+        score_map.get("On-screen topic text", 0),
+        score_map.get("OCR category hints", 0)
+    ) >= 4
+
+    if (strong_transcript and strong_ocr and vision_score < MIN_SOURCE_SCORE) or should_drop_vision_source(
+        vision_clean,
+        transcript_text=transcript_clean,
+        ocr_text=f"{ocr_clean} {ocr_category_hints}".strip(),
+        user_context=user_context_clean
+    ):
+        candidates = [item for item in candidates if item[0] != "Visual scene"]
 
     useful_candidates = [
         (label, value, score)
@@ -231,7 +352,11 @@ def build_context_payload(ocr, transcript, vision, user_context=""):
 
     if useful_candidates:
         primary = useful_candidates[0]
-        sections = [(f"Primary evidence ({primary[0]})", primary[1], primary[2])]
+        sections = [(
+            f"Primary evidence ({primary[0]})",
+            compress_primary_evidence_text(primary[1]),
+            primary[2]
+        )]
 
         for label, value, score in useful_candidates[1:]:
             strength = "Supporting evidence" if score >= primary[2] - 1 else "Weak evidence"
@@ -350,6 +475,7 @@ def normalize_hashtags(text):
 
 def fallback_hashtags(context):
     lowered = (context or "").lower()
+    keywords = list(extract_keywords(lowered))
 
     tag_map = [
         ("science", "#science"),
@@ -386,7 +512,32 @@ def fallback_hashtags(context):
         if len(tags) == 5:
             break
 
+    if len(tags) < 5:
+        for keyword in keywords:
+            if len(keyword) < 4:
+                continue
+            candidate = f"#{keyword.replace(' ', '')}"
+            if candidate.lower() not in {tag.lower() for tag in tags}:
+                tags.append(candidate)
+            if len(tags) == 5:
+                break
+
     return " ".join(tags)
+
+
+def caption_looks_incomplete(caption):
+    caption = to_single_paragraph(caption)
+    if not caption:
+        return True
+
+    stripped = caption.strip()
+    if stripped and stripped[-1] not in ".!?":
+        return True
+
+    if len(stripped.split()) < 12:
+        return True
+
+    return False
 
 
 def parse_output(output):
@@ -431,7 +582,7 @@ def parse_output(output):
         elif current_section == "hashtags" and line:
             hashtag_lines.append(line)
 
-    caption = clean_output_text("\n".join(caption_lines))
+    caption = to_single_paragraph(" ".join(caption_lines))
     hashtags = normalize_hashtags(" ".join(hashtag_lines))
 
     return hook, caption, hashtags
@@ -449,7 +600,7 @@ def detect_style(hook, caption):
     return "informative"
 
 
-def score_output(hook, caption, hashtags):
+def score_output(hook, caption, hashtags, context=""):
     hook_words = hook.split()
     caption_words = caption.split()
     score = 0
@@ -460,16 +611,42 @@ def score_output(hook, caption, hashtags):
         score += 3
     if hashtags.count("#") == 5:
         score += 2
-    if any(tag in hashtags.lower() for tag in ["#science", "#physics", "#biology", "#depthperception", "#babydevelopment"]):
-        score += 1
     if any(word in hook.lower() for word in ["why", "how", "what", "actually", "turns"]):
         score += 2
     if any(phrase in caption.lower() for phrase in ["this is why", "that is why", "which means", "instead of", "because"]):
         score += 2
-    if 2 <= caption.count("\n") <= 4:
-        score += 1
     if any(phrase in caption.lower() for phrase in ["little ones", "unlock", "amazing journey"]):
         score -= 4
+
+    caption_lower = caption.lower()
+    hook_lower = hook.lower()
+    hedge_terms = {"appears", "seems", "possibly", "maybe", "suggests", "likely"}
+    hedge_hits = sum(1 for word in tokenize_words(caption_lower) if word in hedge_terms)
+    if hedge_hits >= 2:
+        score -= 3
+
+    meaningful_caption_words = count_meaningful_words(tokenize_words(caption_lower))
+    if meaningful_caption_words >= 10:
+        score += 2
+    elif meaningful_caption_words <= 5:
+        score -= 2
+
+    generic_hashtags = {"#reels", "#trending", "#viral", "#content", "#video"}
+    hashtag_tokens = re.findall(r"#\w+", hashtags.lower())
+    if hashtag_tokens and sum(1 for tag in hashtag_tokens if tag in generic_hashtags) >= 3:
+        score -= 2
+
+    context_keywords = extract_keywords(context)
+    output_keywords = extract_keywords(f"{hook_lower} {caption_lower} {hashtags.lower()}")
+    overlap = context_keywords & output_keywords
+    if len(overlap) >= 3:
+        score += 3
+    elif context_keywords and len(overlap) == 0:
+        score -= 3
+
+    emoji_count = len(re.findall(r"[^\w\s,.:;!?'\-#]", hook))
+    if emoji_count > 1:
+        score -= 1
 
     return score
 
@@ -480,35 +657,28 @@ def is_valid_output(hook, caption, hashtags):
         20 <= len(caption.split()) <= 90 and
         3 <= hashtags.count("#") <= 5 and
         "[" not in caption and
-        "\"" not in hook
+        "\"" not in hook and
+        not caption_looks_incomplete(caption)
     )
 
 
 def salvage_output(hook, caption, hashtags, context):
     hook = format_hook_text(hook)
-    caption = clean_output_text(caption)
+    caption = truncate_to_complete_sentences(caption) or to_single_paragraph(caption)
     hashtags = normalize_hashtags(hashtags)
 
     if not hook and caption:
         first_line = caption.splitlines()[0].strip()
         hook = format_hook_text(" ".join(first_line.split()[:7]))
 
-    if not caption:
-        caption = " ".join(compact_whitespace(context).split()[:24]).strip()
-
-    if caption and "\n" not in caption:
-        words = caption.split()
-        if len(words) >= 24:
-            caption = "\n".join([
-                " ".join(words[:8]),
-                " ".join(words[8:16]),
-                " ".join(words[16:24]),
-            ]).strip()
-        elif len(words) >= 16:
-            caption = "\n".join([
-                " ".join(words[:8]),
-                " ".join(words[8:16]),
-            ]).strip()
+    if not caption or caption_looks_incomplete(caption):
+        fallback_caption = truncate_to_complete_sentences(context)
+        if not fallback_caption:
+            words = compact_whitespace(context).split()
+            fallback_caption = " ".join(words[:36]).strip()
+            if fallback_caption and not fallback_caption.endswith((".", "!", "?")):
+                fallback_caption += "."
+        caption = to_single_paragraph(fallback_caption)
 
     if not hashtags or hashtags.count("#") < 3:
         hashtags = fallback_hashtags(context)
@@ -562,12 +732,13 @@ Choose the better direction yourself:
 2. informative and insight-driven
 
 Write like a smart human creator, not like an AI assistant.
-Aim for the level of a polished educational Instagram page.
+Aim for the level of a polished educational Instagram page. 
+
 
 Output requirements:
-- Hook: 5-10 words, title case, punchy, natural, clean, optional one relevant emoji at the end
-- Caption: 3-5 lines, around 35-80 words total
-- Hashtags: exactly 5 relevant hashtags
+- Hook: 5-10 words, title case, punchy, natural, clean, emoji optional
+- Caption: One paragraph, 2-4 complete sentences.
+- Hashtags: exactly 5 niche relevant hashtags
 
 Rules:
 - No storytelling angle
@@ -575,13 +746,23 @@ Rules:
 - No generic filler
 - No quotation marks around the hook
 - Avoid vague praise and motivational language
-- Caption must explain the visible phenomenon, process, or implication
+- Caption must explain the phenomenon shown in the video or share an interesting fact related to it.
+- Caption should earn attention by being useful, specific, and insightful.
+- Caption must end as a complete thought, never as a clipped fragment
 - Keep wording simple and specific
 - When speech is weak, rely more on visuals and OCR
 - Prefer describing what is visibly happening over guessing hidden intent
 - Do not mention source page names, handles, or credits from the original post
 - Do not use emojis unless they feel highly natural, and use at most one
-- Prefer specific niche hashtags over generic tags like reels or trending
+- Prefer concrete nouns from the evidence, like the real object, process, or phenomenon, over generic phrases like environment, scene, or structure
+- If transcript and OCR agree strongly on the topic, do not let weaker visual guesses override them
+- Write like a credible educator or explainer page, not like generic AI copy
+- Avoid fluff, filler adjectives, and empty curiosity bait
+- If the evidence mentions a specific phenomenon, use that phrase directly in the caption
+- Build the hook from the actual caption idea, not from random hype
+- Hooks should feel attention-worthy and natural; surprise, shock, or wonder can work when supported by the evidence
+- Build hashtags from the core nouns, subject, process, or central idea in the caption
+- Prefer specific topic hashtags that emerge from the evidence over broad generic tags
 
 Output format:
 Hook:
@@ -610,9 +791,9 @@ def generate_content(ocr_text, transcript, vision_caption, user_context=""):
             candidates.append({
                 "style": detect_style(hook, caption),
                 "hook": hook,
-                "caption": caption,
+                "caption": to_single_paragraph(caption),
                 "hashtags": hashtags,
-                "score": score_output(hook, caption, hashtags)
+                "score": score_output(hook, caption, hashtags, context=context)
             })
 
     if not candidates:
