@@ -61,3 +61,4 @@ dist/
 
 # --- Project-specific ---
 output/
+configs/

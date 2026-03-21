@@ -1,54 +1,59 @@
-import os
-import logging
-import warnings
-
-# 🔕 Disable all warnings
-warnings.filterwarnings("ignore")
-
-# 🔕 Disable transformers + HF logs
-logging.getLogger("transformers").setLevel(logging.ERROR)
-logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
-
-# 🔕 Disable tqdm progress bars
-os.environ["TOKENIZERS_PARALLELISM"] = "false"
-os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-
-# 🔕 Disable HF telemetry warning
-os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
-
-# from modules.video_overlay import create_reel
-
-video = "video1.mp4"
-
-# content = generate_content(ocr_text, transcript_text, vision_caption)
-
-content = {"top_3": [{"style": "viral", "hook": "Discover babies' earliest glimpses of fear.", "caption": "Dive into the mysterious world where science meets infancy as we uncover why some tots hesitate before taking their first steps on glass floors, peering curiously at objects below but with a natural trepidation towards heights - an astonishing display of instinctual depth perception and cautious behavior.", "hashtags": "#BabyBehavior #EarlyDevelopment #GlassFloorTest #DepthPerception #ChildhoodScience", "score": 10}, {"style": "educational", "hook": "discovering early fears", "caption": "Scientists have delved into the curious habits of babies, uncovering fascinating insights about our earliest depth perception and natural caution towards heights. As infants navigate their world on a transparent surface like glass flooring, they instinctively show signs that this fear is hardwired even before birth—a revelation from École Supérieure de Paris (ESSP).", "hashtags": "baby science babies depth perception nature learn #BabyScience101 #InfantExploration #NatureInsight #DepthPerceptionDiscovery #FearOfHeightsUnveiled", "score": 10}, {"style": "storytelling", "hook": "baby confronts fear of heights on glass floor", "caption": "Today's adventure took an unexpected turn when our little explorer, no more than two years old, faced his biggest challenge yet. With each tentative step onto the seemingly endless expanse of mirrored clarity beneath him, he was not just testing his balance but also confronting a primal fear that lies dormant within us all - acrophobia. His eyes sparkled with uncertainty and wonder as they met mine; our silent exchange spoke volumes about this milestone in sensory development, where the invisible threads of depth perception become tangible for those brave enough to explore them.", "hashtags": "#ChildhoodDiscovery #BabySteps #DepthPerceptionDive #NaturalFearOfHeights #GlassRoofExperiment", "score": 10}], "best": {"style": "viral", "hook": "Fear of heights is a natural instinct!! 😳", "caption": "Dive into the mysterious world where science meets infancy as we uncover why some tots hesitate before taking their first steps on glass floors, peering curiously at objects below but with a natural trepidation towards heights - an astonishing display of instinctual depth perception and cautious behavior.", "hashtags": "#BabyBehavior #EarlyDevelopment #GlassFloorTest #DepthPerception #ChildhoodScience", "score": 10}}
-
-# print('\n' + content["best"]["hook"] + '\n' + content["best"]["caption"] + '\n' + content["best"]["hashtags"])
-
-hook = content["best"]["hook"]
-
-# create_reel(
-#     input_video=f"../output/{video}_cropped.mp4",
-#     output_video=f"../output/{video}_final.mp4",
-#     hook=hook,
-#     page_handle="@technologypro.in",
-# )   
-
-# print("✅ Reel generated successfully")
-
+from modules.video_cropping import crop_video
+from modules.video_region_detection import detect_active_region
 from modules.video_edits_overlay import ReelGenerator
 
-FONT = "../assets/fonts/Poppins/Poppins-Bold.ttf"
+import argparse
+import json
+from rich.console import Console
+console = Console()
+print = console.print
 
-# Usage
+parser = argparse.ArgumentParser(description="AI Reel Generator")
+parser.add_argument("--video", default="video9", help="Input video file name (without extension)")
+parser.add_argument("--config", default="", help="Optional JSON config file for overlay testing")
+
+args = parser.parse_args()
+video = args.video
+
+default_config = {
+    "video": video,
+    "font": "../assets/fonts/Poppins/Poppins-Bold.ttf",
+    "handle": "@technologypro.in",
+    "logo_path": "../assets/logos/techpro.png",
+    "use_blur": True,
+    "hook": "Future Jetpacks for Battlefield 🚀",
+    "source_logo_mask": None,
+}
+
+if args.config:
+    with open(args.config, "r", encoding="utf-8") as fp:
+        file_config = json.load(fp)
+    default_config.update(file_config)
+
+video = default_config["video"]
+input_video_path = f"../data/{video}.mp4"
+FONT = default_config["font"]
+
+bbox = detect_active_region(input_video_path)
+x, y, w, h = bbox
+cropped_path = f"../output/{video}_cropped.mp4"
+
+crop_video(input_video_path, cropped_path, x, y, w, h)
+
+print("[green] 🎨 Rendering reel...")
+
 # Change use_blur=False if you want to go back to black bars
-generator = ReelGenerator(font_path=FONT, use_blur=True)
+generator = ReelGenerator(font_path=FONT, use_blur=default_config["use_blur"])
+hook = default_config["hook"]
+output_path = f"../output/{video}_final.mp4"
 
 generator.create_reel(
     f"../output/{video}_cropped.mp4", 
-    f"../output/{video}_final.mp4", 
+    output_path, 
     hook,
-    "@technologypro.in",
-    logo_path="../assets/logos/techpro.png"
+    default_config["handle"],
+    logo_path=default_config["logo_path"],
+    source_logo_mask=default_config.get("source_logo_mask"),
 )
+
+print(f"\n📁 Output: [bold green]{output_path}[/bold green]")

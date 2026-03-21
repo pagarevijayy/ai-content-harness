@@ -11,7 +11,6 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.pretty import Pretty
 console = Console()
-
 print = console.print
 
 parser = argparse.ArgumentParser(description="AI Reel Generator")
