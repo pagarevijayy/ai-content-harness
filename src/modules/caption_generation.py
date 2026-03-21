@@ -754,6 +754,7 @@ Rules:
 - Prefer describing what is visibly happening over guessing hidden intent
 - Do not mention source page names, handles, or credits from the original post
 - Do not use emojis unless they feel highly natural, and use at most one
+- A single relevant emoji in the hook is allowed and can improve appeal, but only when it fits the topic naturally.
 - Prefer concrete nouns from the evidence, like the real object, process, or phenomenon, over generic phrases like environment, scene, or structure
 - If transcript and OCR agree strongly on the topic, do not let weaker visual guesses override them
 - Write like a credible educator or explainer page, not like generic AI copy

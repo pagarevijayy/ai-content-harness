@@ -55,6 +55,134 @@ def normalize_prefix_key(text):
     return text
 
 
+def is_handle_like_token(token):
+    token = token.strip().lower()
+    if not token:
+        return False
+
+    if token.startswith("@") or "_" in token:
+        return True
+    if re.search(r"\d", token):
+        return True
+    if len(token) >= 15 and token.isalpha():
+        return True
+
+    return False
+
+
+def strip_handle_like_prefix(text):
+    words = text.split()
+    if len(words) < 4:
+        return text
+
+    handle_indexes = []
+    for index, word in enumerate(words[:4]):
+        if is_handle_like_token(word):
+            handle_indexes.append(index)
+
+    if not handle_indexes:
+        return text
+
+    candidate = " ".join(words[max(handle_indexes) + 1:]).strip(" ,.-_")
+    candidate_words = quality_words(candidate)
+    if is_concise_topic_phrase(candidate_words, candidate):
+        return candidate
+
+    return text
+
+
+def best_handle_free_segment(text):
+    words = text.split()
+    if not words:
+        return text
+
+    segments = []
+    current_segment = []
+    saw_handle = False
+
+    for word in words:
+        if is_handle_like_token(word):
+            saw_handle = True
+            if current_segment:
+                segments.append(" ".join(current_segment).strip(" ,.-_"))
+                current_segment = []
+            continue
+        current_segment.append(word)
+
+    if current_segment:
+        segments.append(" ".join(current_segment).strip(" ,.-_"))
+
+    if not saw_handle:
+        return text
+
+    ranked_segments = []
+    for segment in segments:
+        cleaned = re.sub(r"\s+", " ", segment).strip(" ,.-_")
+        words = quality_words(cleaned)
+        if not is_concise_topic_phrase(words, cleaned):
+            continue
+        ranked_segments.append((count_meaningful_segment_words(cleaned), len(cleaned), cleaned))
+
+    if not ranked_segments:
+        return text
+
+    ranked_segments.sort(reverse=True)
+    return ranked_segments[0][2]
+
+
+def count_meaningful_segment_words(text):
+    starter_words = {"how", "why", "what", "when", "this", "these", "doctors", "babies", "man", "woman", "child"}
+    words = quality_words(text)
+    return sum(1 for word in words if len(word) >= 4 or word in starter_words)
+
+
+def drop_label_before_sentence_starter(text):
+    words = text.split()
+    if len(words) < 3:
+        return text
+
+    sentence_starters = {"how", "why", "what", "when", "this", "these"}
+    if words[1].lower() in sentence_starters and words[0].isalpha() and len(words[0]) >= 4:
+        candidate = " ".join(words[1:]).strip(" ,.-_")
+        candidate_words = quality_words(candidate)
+        if is_concise_topic_phrase(candidate_words, candidate):
+            return candidate
+
+    return text
+
+
+def extract_descriptive_clause(text):
+    lowered = text.lower()
+    starter_patterns = ["how ", "why ", "what ", "this ", "these "]
+
+    start_index = -1
+    starter = ""
+    for pattern in starter_patterns:
+        index = lowered.find(pattern)
+        if index != -1 and (start_index == -1 or index < start_index):
+            start_index = index
+            starter = pattern.strip()
+
+    if start_index == -1:
+        return text
+
+    candidate = text[start_index:].strip()
+    lowered_candidate = candidate.lower()
+    second_start = lowered_candidate.find(starter + " ", len(starter) + 12)
+    if second_start != -1:
+        candidate = candidate[:second_start].strip(" ,.-_")
+
+    candidate = re.sub(r"\b[a-z]{1,2}\b", " ", candidate, flags=re.IGNORECASE)
+    candidate = re.sub(r"\b[a-z]*\d+[a-z\d-]*\b", " ", candidate, flags=re.IGNORECASE)
+    candidate = re.sub(r"\s+", " ", candidate).strip(" ,.-_")
+
+    candidate_words = quality_words(candidate)
+    if is_concise_topic_phrase(candidate_words, candidate):
+        return candidate
+
+    return text
+
+
 def compress_topic_chunks(chunks):
     compressed = []
 
@@ -168,6 +296,10 @@ def drop_header_like_prefix(text):
 
 def strip_branding_and_extract_category(chunk):
     normalized = normalize_ocr_snippet(chunk)
+    normalized = strip_handle_like_prefix(normalized)
+    normalized = extract_descriptive_clause(normalized)
+    normalized = best_handle_free_segment(normalized)
+    normalized = drop_label_before_sentence_starter(normalized)
     lowered = normalized.lower()
 
     if not lowered:
