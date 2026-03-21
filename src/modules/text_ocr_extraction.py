@@ -37,6 +37,14 @@ def quality_words(text):
     return re.findall(r"[a-z]{3,}", text.lower())
 
 
+def is_concise_topic_phrase(words, text):
+    if len(words) < 3:
+        return False
+
+    long_words = sum(1 for word in words if len(word) >= 5)
+    return long_words >= 2 or len(text.strip()) >= 24
+
+
 def normalize_prefix_key(text):
     text = text.lower()
     text = text.replace("_", " ")
@@ -56,7 +64,7 @@ def compress_topic_chunks(chunks):
             continue
 
         words = quality_words(cleaned)
-        if len(words) < 5:
+        if len(words) < 5 and not is_concise_topic_phrase(words, cleaned):
             continue
 
         if any(similarity(cleaned, existing) > 0.88 for existing in compressed):
@@ -76,7 +84,7 @@ def compress_topic_chunks(chunks):
                 continue
 
             words = quality_words(sentence)
-            if len(words) < 5:
+            if len(words) < 5 and not is_concise_topic_phrase(words, sentence):
                 continue
 
             key = " ".join(words[:12])
@@ -90,7 +98,7 @@ def compress_topic_chunks(chunks):
     return deduped_sentences[:2]
 
 
-def detect_repeated_prefix_words(chunks, max_prefix_words=3, min_repeats=2):
+def detect_repeated_prefix_words(chunks, max_prefix_words=2, min_repeats=2):
     prefix_counts = {}
     canonical_prefixes = []
 
@@ -118,8 +126,8 @@ def detect_repeated_prefix_words(chunks, max_prefix_words=3, min_repeats=2):
         if count >= min_repeats
     }
 
-    # Prefer longer repeated prefixes when overlaps exist.
-    return sorted(repeated, key=len, reverse=True)
+    # Prefer two-word repeated prefixes over one-word prefixes, but avoid stripping topic words too aggressively.
+    return sorted(repeated, key=lambda prefix: (len(prefix.split()), len(prefix)), reverse=True)
 
 
 def strip_repeated_prefixes(chunks):
@@ -133,8 +141,11 @@ def strip_repeated_prefixes(chunks):
             if normalized_chunk.startswith(prefix + " "):
                 words = cleaned.split()
                 prefix_word_count = len(prefix.split())
-                cleaned = " ".join(words[prefix_word_count:]).strip(" ,.-_")
-                break
+                candidate = " ".join(words[prefix_word_count:]).strip(" ,.-_")
+                candidate_words = quality_words(candidate)
+                if is_concise_topic_phrase(candidate_words, candidate):
+                    cleaned = candidate
+                    break
         cleaned_chunks.append(cleaned)
 
     return cleaned_chunks
@@ -187,6 +198,33 @@ def strip_branding_and_extract_category(chunk):
     return lowered
 
 
+def dedupe_topic_variants(chunks):
+    cleaned_chunks = []
+
+    for chunk in sorted(chunks, key=lambda value: (len(value.split()), len(value))):
+        lowered = chunk.lower().strip()
+        if not lowered:
+            continue
+
+        redundant = False
+        for existing in cleaned_chunks:
+            existing_lower = existing.lower().strip()
+            if lowered == existing_lower:
+                redundant = True
+                break
+            if lowered.endswith(existing_lower) or existing_lower.endswith(lowered):
+                redundant = True
+                break
+            if similarity(lowered, existing_lower) > 0.92:
+                redundant = True
+                break
+
+        if not redundant:
+            cleaned_chunks.append(chunk)
+
+    return cleaned_chunks
+
+
 def extract_ocr_signals(text):
     chunks = re.split(r"(?<=[.!?])\s+|\s{2,}", text or "")
     topic_chunks = []
@@ -234,9 +272,26 @@ def extract_ocr_signals(text):
                     category_hints.append(word)
                     seen_categories.add(word)
 
-    topic_chunks = strip_repeated_prefixes(topic_chunks)
-    topic_chunks = compress_topic_chunks(topic_chunks)
-    topic_chunks = [drop_header_like_prefix(chunk) for chunk in topic_chunks]
+    stripped_topic_chunks = strip_repeated_prefixes(topic_chunks)
+    compressed_topic_chunks = compress_topic_chunks(stripped_topic_chunks)
+    topic_chunks = [drop_header_like_prefix(chunk) for chunk in compressed_topic_chunks]
+    topic_chunks = dedupe_topic_variants(topic_chunks)
+
+    if not topic_chunks and stripped_topic_chunks:
+        fallback_chunks = []
+        for chunk in stripped_topic_chunks:
+            cleaned = re.sub(r"\s+", " ", chunk).strip(" ,.-")
+            words = quality_words(cleaned)
+            if is_concise_topic_phrase(words, cleaned):
+                fallback_chunks.append(cleaned)
+
+        deduped_fallback = []
+        for chunk in fallback_chunks:
+            if any(similarity(chunk, existing) > 0.9 for existing in deduped_fallback):
+                continue
+            deduped_fallback.append(chunk)
+
+        topic_chunks = dedupe_topic_variants(deduped_fallback)[:2]
 
     return {
         "topic_text": " ".join(topic_chunks).strip(),
