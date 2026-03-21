@@ -10,25 +10,33 @@ print = console.print
 
 parser = argparse.ArgumentParser(description="AI Reel Generator")
 parser.add_argument("--video", default="video9", help="Input video file name (without extension)")
-parser.add_argument("--config", default="", help="Optional JSON config file for overlay testing")
+parser.add_argument("--hook", default="", help="Hook for the video")
+parser.add_argument("--blur", default="False", help="Should the background have blur effect")
 
 args = parser.parse_args()
 video = args.video
 
 default_config = {
     "video": video,
-    "font": "../assets/fonts/Poppins/Poppins-Bold.ttf",
+    "hook": args.hook or "Real-Time Flying Umbrella ☔️",
+    "use_blur": args.blur or False,
     "handle": "@technologypro.in",
     "logo_path": "../assets/logos/techpro.png",
-    "use_blur": True,
-    "hook": "Future Jetpacks for Battlefield 🚀",
+    "font": "../assets/fonts/Poppins/Poppins-Bold.ttf",
     "source_logo_mask": None,
 }
 
-if args.config:
-    with open(args.config, "r", encoding="utf-8") as fp:
-        file_config = json.load(fp)
-    default_config.update(file_config)
+#   "source_logo_mask" value:
+#   "source_logo_mask": {
+#     "x": 15,
+#     "y": 350,
+#     "w": 110,
+#     "h": 72,
+#     "blur_luma": 20,
+#     "blur_chroma": 10,
+#     "darken": 0.16
+#   }
+
 
 video = default_config["video"]
 input_video_path = f"../data/{video}.mp4"

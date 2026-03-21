@@ -34,10 +34,12 @@ def main():
     parser.add_argument("--font", default="../assets/fonts/Poppins/Poppins-Bold.ttf")
     parser.add_argument("--logo_path", default="../assets/logos/techpro.png", help="Path to logo image for overlay")
     parser.add_argument("--context", default="", help="Optional extra context about the video topic, audience, or intended angle")
+    parser.add_argument("--blur", default="False", help="Should the background of video be blurred effect or black")
 
     args = parser.parse_args()
 
     video_name = args.video
+    blur = args.blur or False
     input_video_path = f"../data/{video_name}.mp4"
     cropped_output_path = f"../output/{video_name}_cropped.mp4"
     output_path = f"../output/{video_name}_final.mp4"
@@ -72,7 +74,7 @@ def main():
     caption = content["best"]["caption"]
     hashtags = content["best"]["hashtags"]
 
-    generator = ReelGenerator(font_path=args.font, use_blur=True)
+    generator = ReelGenerator(font_path=args.font, use_blur=blur)
 
     run_step(
         "🎨 Rendering reel",
