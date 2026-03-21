@@ -14,6 +14,16 @@ MAX_VISION_WORDS = 24
 MAX_USER_CONTEXT_WORDS = 80
 MAX_PRIMARY_EVIDENCE_WORDS = 55
 
+BASE_STOPWORDS = {
+    "the", "a", "an", "and", "or", "but", "if", "then", "that", "this", "these",
+    "those", "is", "are", "was", "were", "be", "been", "being", "to", "of", "in",
+    "on", "for", "with", "at", "by", "from", "as", "it", "its", "into", "than"
+}
+
+KEYWORD_EXTRA_STOPWORDS = {
+    "there", "their", "them", "they", "you", "your", "while", "when", "what", "how"
+}
+
 
 def compact_whitespace(text):
     return re.sub(r"\s+", " ", (text or "")).strip()
@@ -90,26 +100,86 @@ def tokenize_words(text):
 
 
 def count_meaningful_words(words):
-    stopwords = {
-        "the", "a", "an", "and", "or", "but", "if", "then", "that", "this", "these",
-        "those", "is", "are", "was", "were", "be", "been", "being", "to", "of", "in",
-        "on", "for", "with", "at", "by", "from", "as", "it", "its", "into", "than"
-    }
-    return sum(1 for word in words if len(word) >= 4 and word not in stopwords)
+    return sum(1 for word in words if len(word) >= 4 and word not in BASE_STOPWORDS)
 
 
 def extract_keywords(text):
-    stopwords = {
-        "the", "a", "an", "and", "or", "but", "if", "then", "that", "this", "these",
-        "those", "is", "are", "was", "were", "be", "been", "being", "to", "of", "in",
-        "on", "for", "with", "at", "by", "from", "as", "it", "its", "into", "than",
-        "there", "their", "them", "they", "you", "your", "while", "when", "what", "how"
-    }
+    stopwords = BASE_STOPWORDS | KEYWORD_EXTRA_STOPWORDS
     words = tokenize_words(text)
     return {
         word for word in words
         if len(word) >= 4 and word not in stopwords
     }
+
+
+def keyword_overlap_ratio(source_keywords, reference_keywords):
+    if not source_keywords or not reference_keywords:
+        return 0.0
+    return len(source_keywords & reference_keywords) / max(len(source_keywords), 1)
+
+
+def collapse_repeated_phrases(text, min_phrase_words=4, max_phrase_words=8):
+    words = compact_whitespace(text).split()
+    if len(words) < min_phrase_words * 2:
+        return compact_whitespace(text)
+
+    for size in range(max_phrase_words, min_phrase_words - 1, -1):
+        collapsed = []
+        index = 0
+        changed = False
+
+        while index < len(words):
+            phrase = words[index:index + size]
+            next_phrase = words[index + size:index + (2 * size)]
+            if len(phrase) == size and phrase == next_phrase:
+                collapsed.extend(phrase)
+                index += size * 2
+                changed = True
+            else:
+                collapsed.append(words[index])
+                index += 1
+
+        words = collapsed
+        if changed:
+            break
+
+    return " ".join(words).strip()
+
+
+def trim_trailing_source_label(text):
+    words = compact_whitespace(text).split()
+    if len(words) < 6:
+        return compact_whitespace(text)
+
+    tail = words[-2:]
+    if all(word.isalpha() and len(word) >= 5 for word in tail):
+        head = words[:-2]
+        if len(head) >= 5:
+            return " ".join(head).strip()
+
+    return " ".join(words).strip()
+
+
+def unsupported_keyword_drift(context, generated_text):
+    context_keywords = extract_keywords(context)
+    generated_keywords = extract_keywords(generated_text)
+
+    if not generated_keywords:
+        return 0
+
+    unsupported_keywords = generated_keywords - context_keywords
+    if not context_keywords:
+        return min(len(unsupported_keywords), 3)
+
+    drift_ratio = len(unsupported_keywords) / max(len(generated_keywords), 1)
+    if len(unsupported_keywords) >= 6 and drift_ratio >= 0.55:
+        return 3
+    if len(unsupported_keywords) >= 4 and drift_ratio >= 0.45:
+        return 2
+    if len(unsupported_keywords) >= 3 and drift_ratio >= 0.35:
+        return 1
+
+    return 0
 
 
 def generic_context_penalty(text):
@@ -137,6 +207,9 @@ def contradictory_vision_penalty(vision_text, transcript_text="", ocr_text="", u
     transcript_overlap = len(vision_keywords & transcript_keywords)
     ocr_overlap = len(vision_keywords & ocr_keywords)
     user_overlap = len(vision_keywords & user_keywords)
+    transcript_ratio = keyword_overlap_ratio(vision_keywords, transcript_keywords)
+    ocr_ratio = keyword_overlap_ratio(vision_keywords, ocr_keywords)
+    user_ratio = keyword_overlap_ratio(vision_keywords, user_keywords)
 
     strong_other_sources = 0
     if len(transcript_keywords) >= 4:
@@ -154,6 +227,10 @@ def contradictory_vision_penalty(vision_text, transcript_text="", ocr_text="", u
     if user_overlap >= 2:
         supported_sources += 1
 
+    strongest_ratio = max(transcript_ratio, ocr_ratio, user_ratio)
+
+    if strong_other_sources >= 1 and strongest_ratio <= 0.2 and len(vision_keywords - (transcript_keywords | ocr_keywords | user_keywords)) >= 4:
+        return 3
     if strong_other_sources >= 2 and supported_sources == 0:
         return 3
     if strong_other_sources >= 1 and supported_sources == 0:
@@ -180,7 +257,16 @@ def should_drop_vision_source(vision_text, transcript_text="", ocr_text="", user
         if len(vision_keywords & keywords) >= 2
     )
 
-    return strong_text_sources >= 2 and supporting_sources == 0
+    strongest_ratio = max(
+        keyword_overlap_ratio(vision_keywords, transcript_keywords),
+        keyword_overlap_ratio(vision_keywords, ocr_keywords),
+        keyword_overlap_ratio(vision_keywords, user_keywords)
+    )
+
+    return (
+        (strong_text_sources >= 2 and supporting_sources == 0) or
+        (strong_text_sources >= 1 and strongest_ratio <= 0.2 and len(vision_keywords) >= 6)
+    )
 
 
 def compress_transcript_text(text):
@@ -267,9 +353,13 @@ def estimate_source_quality(text, source_name):
 def compress_ocr_text(text):
     if isinstance(text, dict):
         topic_text = clean_context_text(text.get("topic_text", ""))
+        topic_text = collapse_repeated_phrases(topic_text)
+        topic_text = trim_trailing_source_label(topic_text)
         return trim_to_words(topic_text, MAX_OCR_WORDS)
 
     cleaned = clean_context_text(text)
+    cleaned = collapse_repeated_phrases(cleaned)
+    cleaned = trim_trailing_source_label(cleaned)
     parts = re.split(r"(?<=[.!?])\s+|\s{2,}", cleaned)
 
     kept = []
@@ -615,8 +705,6 @@ def score_output(hook, caption, hashtags, context=""):
         score += 2
     if any(phrase in caption.lower() for phrase in ["this is why", "that is why", "which means", "instead of", "because"]):
         score += 2
-    if any(phrase in caption.lower() for phrase in ["little ones", "unlock", "amazing journey"]):
-        score -= 4
 
     caption_lower = caption.lower()
     hook_lower = hook.lower()
@@ -643,6 +731,8 @@ def score_output(hook, caption, hashtags, context=""):
         score += 3
     elif context_keywords and len(overlap) == 0:
         score -= 3
+
+    score -= unsupported_keyword_drift(context, f"{hook_lower} {caption_lower}")
 
     emoji_count = len(re.findall(r"[^\w\s,.:;!?'\-#]", hook))
     if emoji_count > 1:
@@ -746,6 +836,7 @@ Rules:
 - No generic filler
 - No quotation marks around the hook
 - Avoid vague praise and motivational language
+- If the evidence is weak or noisy, stay plain, factual, and conservative instead of dramatic
 - Caption must explain the phenomenon shown in the video or share an interesting fact related to it.
 - Caption should earn attention by being useful, specific, and insightful.
 - Caption must end as a complete thought, never as a clipped fragment
@@ -759,6 +850,7 @@ Rules:
 - If transcript and OCR agree strongly on the topic, do not let weaker visual guesses override them
 - Write like a credible educator or explainer page, not like generic AI copy
 - Avoid fluff, filler adjectives, and empty curiosity bait
+- Avoid introducing abstract conclusions or dramatic claims that are not clearly supported by the evidence
 - If the evidence mentions a specific phenomenon, use that phrase directly in the caption
 - Build the hook from the actual caption idea, not from random hype
 - Hooks should feel attention-worthy and natural; surprise, shock, or wonder can work when supported by the evidence
