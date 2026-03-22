@@ -9,16 +9,16 @@
 **Organization:** Publicis Sapient, Mumbai  
 
 ## Abstract
-With the rapid growth of social media platforms, content creators and digital teams are increasingly required to produce short-form video content at scale. In practice, tasks such as video cropping, aspect-ratio normalization, branding replacement, caption writing, and hashtag generation are repetitive, time-consuming, and often inconsistent when performed manually. This creates a strong need for intelligent automation in social media content preparation workflows.
+With the rapid growth of social media platforms, content creators and digital teams are increasingly required to produce short-form video content at scale. In practice, tasks such as video cropping, aspect-ratio normalization, branding, content repurposing, caption writing, and hashtag generation are repetitive, time-consuming, and often inconsistent when performed manually. This creates a strong need for intelligent automation in social media content preparation workflows.
 
-This dissertation presents the design and implementation of an automated social media content creation system that combines computer vision, speech processing, optical character recognition, and natural language processing to transform source videos into platform-ready reels. The proposed system accepts a raw or sourced video, detects the active content region, performs content-aware cropping and resizing, extracts contextual signals from speech and on-screen text, interprets retained visual content, and generates a new hook, caption, and hashtags aligned to a target branding workflow. The processed video is then rendered with updated overlays and branding elements.
+This dissertation presents the design and implementation of an automated social media content creation system that combines computer vision, speech processing, optical character recognition, and natural language processing to transform source videos into platform-ready reels. The proposed system accepts a raw or sourced video, detects the active content region, performs content-aware cropping and resizing, extracts contextual signals from speech and on-screen text, interprets retained visual content, and generates a new hook, caption, and hashtags aligned to a target branding workflow. The processed video is then edited and rendered with updated overlays and branding elements.
 
-The system is designed primarily around local and open-source technologies in order to preserve privacy, reduce recurring cost, and avoid heavy dependence on external cloud APIs. A central challenge addressed in this work is that useful semantic signal is not uniformly distributed across all videos. In some clips, transcript is informative; in others, OCR from source overlays or visual evidence becomes more important. To handle this, the system introduces an evidence-fusion strategy that ranks OCR, transcript, vision, and optional user guidance before prompt construction for the language model.
+The system is designed primarily around local and open-source technologies in order to preserve privacy, reduce recurring cost, support offline usage, and avoid heavy dependence on external cloud APIs. A central challenge addressed in this work is that useful semantic signal is not uniformly distributed across all videos. In some clips, transcript is informative; in others, OCR from source overlays or visual evidence becomes more important. To handle this, the system introduces an evidence-fusion strategy that ranks OCR, transcript, vision, and optional user guidance before prompt construction for the language model.
 
 The outcome of the current work is a demonstrable end-to-end prototype supported by a modular software architecture. Initial observations show that the local-first design is practically feasible on constrained consumer hardware, although quality and performance tradeoffs remain. The project therefore establishes a working foundation for future refinement toward more robust and scalable social media content automation.
 
 ## 1. Introduction
-Short-form video has become one of the most dominant formats in digital communication. Platforms such as Instagram, YouTube Shorts, and similar content ecosystems have led creators, agencies, and brands to publish at high frequency. In such environments, the problem is no longer only content creation. It is content preparation at scale. A raw or sourced video is rarely ready to publish as-is. It may contain source branding, horizontal framing, unnecessary borders, irrelevant overlays, or metadata unsuitable for the target page. It must often be reframed, repackaged, and accompanied by new copy aligned to the target brand’s voice.
+Short-form video has become one of the most dominant formats in digital communication. Platforms such as Instagram, YouTube Shorts, Tiktok, and similar content ecosystems have led creators, agencies, and brands to publish at high frequency. In such environments, the problem is no longer only content creation. It is content preparation at scale. A raw or sourced video is rarely ready to publish as-is. It may contain source branding, horizontal framing, unnecessary borders, irrelevant overlays, or metadata unsuitable for the target page. It must often be reframed, repackaged, and accompanied by new copy aligned to the target brand’s voice.
 
 This problem is especially visible in use cases such as science explainers, commentary videos, current affairs clips, educational snippets, and visual process-based content. In many such videos, the source post already includes topical overlays or a topic hook, but the target workflow requires the same content to be reissued with new branding and a new captioning strategy. Manual preparation becomes repetitive and inefficient when it includes cropping, transcription, OCR extraction, writing hook lines, generating captions, creating hashtags, and rendering the final branded reel.
 
@@ -48,7 +48,7 @@ The objectives of the project are as follows:
 2. To detect the useful visual region of the input video and convert it into a vertical aspect ratio suitable for reel-based platforms.
 3. To extract multiple contextual signals from the source video, including speech, on-screen text, and visual scene description.
 4. To generate a single best hook, caption, and hashtag set using local language models and evidence-driven prompt construction.
-5. To support branding replacement by rendering new overlay content onto the processed output video.
+5. To support branding requirements by rendering new overlay content onto the processed output video.
 6. To maintain a local-first design that minimizes recurring external cost and improves privacy.
 7. To evaluate practical tradeoffs in quality, latency, and hardware usage on a constrained machine.
 
@@ -207,7 +207,7 @@ This ranked representation is then passed to the language model. Optional user g
 The final hook, caption, and hashtags are generated through a local language model. The current implementation uses a locally served instruct model with prompt constraints that favor clarity, topic relevance, and concise social-media-ready text. The system attempts multiple generations, validates structure, ranks outputs heuristically, and falls back gracefully when generation quality is weak.
 
 ### 8.8 Reel Rendering
-The final step overlays the generated hook and target branding onto the processed video. This creates a single output reel that can be used in a reposting workflow. Supporting caption text and hashtags are displayed separately after processing.
+The final step overlays the generated hook and target branding onto the processed video. This creates a single output reel that can be used as a video asset. Supporting caption text and hashtags are displayed separately after processing.
 
 ## 9. Current Progress Status
 At the mid-semester stage, the project has progressed beyond problem framing and into integrated prototype implementation.
@@ -228,6 +228,8 @@ At the mid-semester stage, the project has progressed beyond problem framing and
 | Overlay rendering | Completed | End-to-end reel rendering functional |
 | Formal evaluation framework | In progress | Qualitative testing underway |
 | Multi-model benchmarking | Pending | Planned for later stage |
+| Feature rich user interface | Pending | Planned for later stage |
+| Core optimization & enhancements | Pending | Future scope |
 
 ## 10. Experimental Development and Iterative Refinement
 The implementation did not emerge in a perfect final form. Several revisions were required based on practical testing.
@@ -305,7 +307,7 @@ Even with cleanup, OCR remains vulnerable to source branding, low-resolution tex
 Compact local vision-caption models can identify visible scene elements, but they may fail to infer deeper semantic implications or domain-specific insight from a clip.
 
 ### 12.4 Lack of Formal Evaluation Metrics
-At this stage, evaluation is still primarily heuristic and qualitative. A stronger future version of the dissertation should include a structured evaluation across a sample of videos and possibly human judgment criteria such as relevance, clarity, engagement, and topical correctness.
+At this stage, evaluation is still primarily heuristic and qualitative. A stronger future version should include a structured evaluation across a sample of videos and possibly human judgment criteria such as relevance, clarity, engagement, and topical correctness.
 
 ### 12.5 Hardware Constraints
 The local-first approach reduces cost and improves privacy, but it introduces latency and memory pressure on low-resource hardware. The system currently works within those constraints, but performance tradeoffs remain visible.
@@ -321,7 +323,7 @@ Second, the project demonstrates how AI can be integrated pragmatically rather t
 The next phase of work can proceed in several directions:
 
 1. Benchmark multiple local language models for caption quality and speed.
-2. Compare Ollama and lower-level inference engines such as `llama.cpp` for resource efficiency.
+2. Compare Ollama and lower-level inference engines such as _llama.cpp_ for resource efficiency.
 3. Improve OCR by detecting text-bearing regions rather than scanning the whole frame uniformly.
 4. Add video-type classification so that explainers, news clips, process videos, and commentary videos can use different captioning strategies.
 5. Introduce caching for OCR, transcription, and visual analysis to speed up repeated experiments.
