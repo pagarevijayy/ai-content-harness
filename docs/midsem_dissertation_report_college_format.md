@@ -25,13 +25,13 @@ Under the Supervision of
 ---
 
 # ABSTRACT
-The rapid growth of short-form social media content has created a practical need for systems that can automate repetitive content preparation tasks. In current workflows, videos often need to be reframed, stripped of source-specific branding, supplemented with a new hook, and paired with an updated caption and hashtag set before they are ready for reposting under another page identity. These tasks are time-consuming, repetitive, and difficult to scale when handled manually across multiple videos or content categories.
+The growth of short-form social media platforms has created a strong practical need for systems that can automate repetitive reel preparation tasks. In common workflows, a source video often has to be reframed, stripped of source-specific branding, supplemented with a new hook, and paired with an updated caption and hashtag set before it becomes usable for reposting under a different page identity. Manual handling of these tasks is repetitive, time-consuming, and difficult to scale.
 
-This dissertation presents the design and implementation of an automated social media content creation system that combines computer vision, optical character recognition, speech processing, and natural language generation in a local-first pipeline. The system accepts a source video, detects the active content region, performs content-aware cropping and vertical formatting, extracts speech and on-screen text, interprets visual content, and generates a new hook, caption, and hashtags suitable for a branded reel workflow. The final output is a processed reel with updated overlay text and associated social media copy.
+This dissertation presents a local-first automated social media content creation system that combines computer vision, optical character recognition, speech processing, and natural language generation. The system accepts a source video, detects the active content region, performs content-aware cropping and vertical formatting, extracts speech and on-screen text, interprets visual content, and generates a new hook, caption, and hashtags suitable for a branded reel workflow. The final output is a processed reel with updated overlay text and associated social media copy.
 
-The work emphasizes privacy preservation, cost efficiency, and practical deployment on constrained hardware by relying primarily on local and open-source components such as FFmpeg, OpenCV, Tesseract OCR, Whisper, transformer-based vision models, and a locally served language model. A major focus of the system is evidence fusion. Since not all videos carry useful information in the same modality, the system evaluates transcript, OCR, visual captions, and optional user guidance before constructing the final prompt for text generation.
+The implemented system is designed primarily around local and open-source components such as OpenCV, FFmpeg, Tesseract OCR, Whisper, transformer-based vision backends, and a locally served language model. A central design focus is multimodal evidence fusion. Since different videos expose useful semantic signal through different modalities, the system evaluates transcript, OCR, visual captions, and optional user guidance before constructing the final prompt for text generation.
 
-The current implementation has resulted in an end-to-end working prototype capable of preparing reel-style social media outputs within practical time on a consumer-grade machine. The project demonstrates the feasibility of a modular local-first approach while also identifying clear areas for future improvement in caption quality, evaluation methodology, and hardware efficiency.
+The current outcome is an end-to-end working prototype that is practically usable on a consumer-grade machine. The work demonstrates the feasibility of a modular local-first pipeline while also identifying future improvement areas in multilingual robustness, confidence handling, and structured evaluation.
 
 Signature of the Student ____________________  
 Signature of the Supervisor ____________________
@@ -49,75 +49,89 @@ Place: __________
 
 # Contents
 1. INTRODUCTION ........................................................................................................ 5
-2. SYSTEM ARCHITECTURE / FUNCTIONAL DESCRIPTION ....................................... 7
-3. MAJOR MODULES OF THE SYSTEM ....................................................................... 10
-4. SIGNAL FUSION AND CONTENT GENERATION STRATEGY ................................... 14
-5. IMPLEMENTATION STATUS AND OBSERVATIONS ................................................ 17
-6. DESIGN CONSIDERATIONS ................................................................................... 20
-7. FUTURE PLAN ........................................................................................................ 21
-8. ABBREVIATIONS .................................................................................................... 22
+2. SYSTEM ARCHITECTURE AND DESIGN ................................................................... 7
+3. MODULES OVERVIEW ............................................................................................ 11
+4. TECHNICAL & IMPLEMENTATION DETAILS ............................................................ 14
+5. CURRENT OBSERVATIONS & PROGRESS ............................................................... 19
+6. FUTURE PLAN ........................................................................................................ 22
+7. ABBREVIATIONS & REFERENCES ......................................................................... 24
 
 Figure 1: High-Level Automated Social Media Content Creation Pipeline ......................... 8  
-Figure 2: Functional Flow of Multimodal Evidence Fusion ............................................... 9  
+Figure 2: Evidence Fusion View of the Implemented System .......................................... 10  
 
-Table 1: Major Modules in the Proposed System ........................................................... 11  
-Table 2: Current Progress Status ................................................................................. 18  
-Table 3: Sample Runtime Snapshot .............................................................................. 19  
+Table 1: Module-Level View of the System .................................................................. 12  
+Table 2: Tools and Libraries Used .............................................................................. 13  
+Table 3: Current Progress Status ............................................................................... 20  
+Table 4: Proposed Evaluation Rubric .......................................................................... 21  
 
 ---
 
 # 1. INTRODUCTION
-Short-form video has become one of the most dominant formats in present-day digital communication. Platforms such as Instagram and YouTube Shorts have increased the frequency with which creators, agencies, and media teams are expected to publish high-volume, visually consistent, and contextually relevant content. In such workflows, the challenge is not only creating content from scratch, but also preparing existing source videos for reuse under a target page identity.
+Short-form video has become a dominant communication format across platforms such as Instagram Reels, YouTube Shorts, and similar ecosystems. In many practical content workflows, the task is not always creating a video from scratch, but preparing an existing source clip for reuse under a different page identity. Such a clip may contain unsuitable framing, source branding, non-essential borders, or mismatched textual overlays. It must therefore be reframed, repackaged, and supplemented with new social media text before publication.
 
-In many practical scenarios, a source reel already exists but cannot be published directly. It may contain source branding, an unsuitable aspect ratio, unwanted overlays, or text that does not align with the target page’s tone. Manual reel preparation therefore includes several repetitive tasks such as cropping, aspect-ratio normalization, extracting information from video content, rewriting hook lines, generating captions, and preparing hashtags.
+This dissertation addresses that workflow through a modular automated system. The project is motivated by a practical need to reduce manual effort in reel preparation while preserving privacy and minimizing dependence on paid external cloud APIs. The system is therefore designed as a local-first pipeline that integrates multiple capabilities: active region detection, cropping, transcription, OCR, visual captioning, evidence fusion, caption generation, and final branded rendering.
 
-This dissertation addresses that workflow problem through a modular automated system that combines computer vision and natural language processing techniques. The project focuses on local execution, privacy-first design, and reduced dependence on third-party cloud services. Instead of relying on a single source of information, the system extracts and combines speech, OCR, and visual context before generating one final output set consisting of hook, caption, and hashtags.
+The research problem may be stated as follows:
 
-The practical motivation behind this work lies in content automation for reel-style videos such as explainers, news snippets, commentary clips, and educational posts. In such use cases, the meaning of the video may be captured through speech, through on-screen text, or through the visual process itself. A useful automation system must therefore account for varying signal quality across modalities rather than assuming that one input type is always dominant.
+*How can a local, modular system combine computer vision and natural language processing techniques to automatically transform a source video into a platform-ready branded social media reel, along with relevant hook text, captions, and hashtags, while operating under cost and hardware constraints?*
+
+The current objectives are:
+
+1. Build a modular end-to-end reel preparation pipeline.
+2. Detect the useful region of the source video and convert the video into a vertical reel format.
+3. Extract multiple contextual signals from speech, on-screen text, and visuals.
+4. Fuse these signals dynamically before text generation.
+5. Produce one hook, one caption, and one hashtag set using a local language model.
+6. Render a final branded reel suitable for reuse.
+7. Evaluate the current system with a clear, viva-ready methodology.
+
+The current scope includes region detection, cropping, transcription, OCR, vision captioning, evidence fusion, caption generation, and reel rendering. It does not yet include direct Instagram publishing, large-scale benchmarking against proprietary systems, or full legal/credit compliance automation.
 
 ---
 
-# 2. SYSTEM ARCHITECTURE / FUNCTIONAL DESCRIPTION
-The proposed system follows a modular pipeline in which each stage performs one well-defined function and passes an intermediate output to the next stage. The overall design has been kept local-first and extensible so that individual modules can be refined without redesigning the whole pipeline.
+# 2. SYSTEM ARCHITECTURE AND DESIGN
 
 ## 2.1 High-Level Pipeline
-The major processing flow of the system is as follows:
+The implemented pipeline can be summarized as:
 
-1. Accept source video as input.
-2. Detect the active visual region in the source clip.
-3. Crop and resize the video into a vertical format suitable for reel-style platforms.
-4. Extract audio and transcribe speech to text.
-5. Extract OCR from the original source video to recover topic overlays and source text.
-6. Generate a visual caption from sampled frames of the cropped video.
-7. Evaluate transcript, OCR, vision, and optional user guidance using lightweight heuristics.
-8. Construct ranked prompt context for the local language model.
-9. Generate one hook, one caption, and one hashtag set.
-10. Render the final reel with updated hook and target branding.
+`Input Video -> Active Region Detection -> Cropping -> Audio Extraction -> Transcription -> OCR on Original Video -> Vision Caption on Cropped Video -> Evidence Fusion -> LLM Caption Generation -> Reel Rendering`
 
 ## Figure 1: High-Level Automated Social Media Content Creation Pipeline
-Suggested final report figure to be inserted here:
+Suggested diagram for final insertion:
 
-`Input Video -> Region Detection -> Cropping/Formatting -> Audio Extraction -> Transcript`
+`Input Video -> Region Detection -> Cropping / Formatting`
 
-`Input Video -> OCR Extraction -> OCR Cleaning -> OCR Signals`
+`Input Video -> Audio Extraction -> Transcript`
 
-`Cropped Video -> Vision Captioning`
+`Input Video -> OCR Extraction -> OCR Signals`
 
-`Transcript + OCR Signals + Vision Caption + Optional User Context -> Evidence Fusion -> LLM Generation`
+`Cropped Video -> Vision Caption`
 
-`Generated Hook + Branding Assets + Cropped Video -> Reel Rendering -> Final Output`
+`Transcript + OCR + Vision + Optional User Context -> Evidence Fusion -> Local LLM`
 
-## 2.2 Functional Design Rationale
-One of the key design decisions in the implemented system is that OCR and vision do not operate on the same representation of the video.
+`Generated Hook + Branding Assets + Cropped Video -> Final Reel`
 
-1. OCR is performed on the **original video** so that the system can capture topical overlays already present in the source content.
-2. Vision captioning is performed on the **cropped video** so that visual understanding corresponds to the retained content region rather than the discarded frame areas.
-3. Transcript is used only when it appears meaningful and content-bearing.
+## 2.2 Design Rationale
+The architecture is deliberately modular and explainable. Each module performs one focused task and produces an intermediate output that can be inspected independently.
 
-This distinction is important in repost-style workflows, especially for educational or commentary videos. In many such clips, the most reliable topic clue comes from the source video’s on-screen text rather than from spoken narration.
+The most important design rationale is that the system does **not** assume one modality is always primary. Instead:
 
-## Figure 2: Functional Flow of Multimodal Evidence Fusion
-Suggested final report figure to be inserted here:
+1. transcript is used when spoken narration is meaningful,
+2. OCR is used when source overlays carry the topic,
+3. vision is used as supporting evidence for scene/action understanding,
+4. optional user guidance can ground difficult edge cases.
+
+This is important because reel-style source videos are highly heterogeneous. The system therefore performs evidence ranking rather than naive concatenation.
+
+## 2.3 Separation of OCR Source and Vision Source
+One key decision in the implemented design is that OCR and vision do not operate on the same representation of the video:
+
+1. OCR runs on the **original source video** so that source topic overlays are preserved.
+2. Vision captioning runs on the **cropped output video** so that visual understanding corresponds to the retained content.
+3. This improves topic recovery while still grounding the final caption in the actual reel output.
+
+## Figure 2: Evidence Fusion View of the Implemented System
+Suggested diagram for final insertion:
 
 `Transcript -> Quality Scoring`
 
@@ -127,159 +141,196 @@ Suggested final report figure to be inserted here:
 
 `Vision Caption -> Quality Scoring`
 
-`Optional User Guidance -> Quality Scoring`
+`Optional User Context -> Quality Scoring`
 
 `Rank Evidence -> Build Prompt -> Local LLM -> Hook / Caption / Hashtags`
 
 ---
 
-# 3. MAJOR MODULES OF THE SYSTEM
-The system consists of a number of core modules, each contributing to the final reel generation process.
+# 3. MODULES OVERVIEW
 
-## Table 1: Major Modules in the Proposed System
+## Table 1: Module-Level View of the System
 
-| Sl. No. | Module | Main Responsibility |
-|---|---|---|
-| 1 | Video Region Detection | Detect active visual region in the source video |
-| 2 | Video Cropping | Crop and resize video into target 9:16 format |
-| 3 | Audio Extraction | Extract audio stream from source video |
-| 4 | Audio Transcription | Convert speech to transcript using Whisper |
-| 5 | OCR Extraction | Extract on-screen text from sampled source frames |
-| 6 | OCR Cleaning and Signal Structuring | Separate topic text, category hints, and branding noise |
-| 7 | Vision Caption Generation | Describe retained scene/action from cropped video |
-| 8 | Evidence Fusion | Rank the relative usefulness of transcript, OCR, and vision |
-| 9 | Caption Generation | Generate hook, caption, and hashtags using local LLM |
-| 10 | Reel Rendering | Overlay branding and output final reel |
+| Sl. No. | Module | Main Responsibility | Technical Basis / How Output Is Achieved |
+|---|---|---|---|
+| 1 | Video Region Detection | Detect active visual region | Samples grayscale frames, computes temporal variance, thresholds active map, extracts largest contour, returns bounding rectangle |
+| 2 | Video Cropping | Convert source video to 9:16 format | Uses crop/scale operations through FFmpeg/OpenCV |
+| 3 | Audio Extraction | Extract audio stream | Uses FFmpeg to create mono 16 kHz WAV audio |
+| 4 | Audio Transcription | Convert speech to text | Uses Whisper for ASR |
+| 5 | OCR Extraction | Read on-screen text | Uses sampled frames, preprocessing, and Tesseract OCR |
+| 6 | OCR Signal Structuring | Produce topic text and hints | Uses heuristic cleaning, deduplication, and source-noise filtering |
+| 7 | Vision Caption Generation | Describe retained scene/action | Uses sampled-frame vision-language inference |
+| 8 | Evidence Fusion | Rank transcript/OCR/vision | Uses heuristic source scoring and confidence ordering |
+| 9 | Caption Generation | Generate hook/caption/hashtags | Uses ranked prompt context with a local instruct model |
+| 10 | Reel Rendering | Produce branded output reel | Uses PNG overlay composition plus FFmpeg render |
 
-## 3.1 Video Region Detection
-The system first analyzes the source video and identifies the active content region. This reduces the risk of naive center-cropping and helps preserve the portion of the frame that actually contains useful subject matter.
+## Table 2: Tools and Libraries Used
 
-## 3.2 Video Cropping and Formatting
-After region detection, the video is cropped and resized to a vertical format suitable for reels. This step ensures that later rendering and overlay placement are consistent with the intended platform.
-
-## 3.3 Audio Extraction and Transcription
-The audio stream is extracted and passed through a speech-to-text module. This produces a transcript that can serve as semantic evidence in cases where narration is meaningful.
-
-## 3.4 OCR Extraction and Signal Structuring
-OCR is run on the original source video because source overlays frequently contain the strongest topic clue. The extracted OCR is cleaned and then separated into:
-
-1. topic text,
-2. category hints,
-3. branding or credit-related noise.
-
-This improves the clarity of the final prompt and reduces unnecessary leakage of source branding into the generated output.
-
-## 3.5 Vision Caption Generation
-The vision module samples a few frames across the clip and generates a short description of the visible scene or action. This is particularly important for silent or process-heavy videos where transcript is weak.
-
-## 3.6 Caption Generation and Output Selection
-The final text-generation module constructs one ranked prompt based on available evidence and asks the local language model to produce one best hook-caption-hashtag set. Instead of producing many style options, the system aims to return one final usable output.
-
-## 3.7 Reel Rendering
-The generated hook and the selected branding elements are overlaid on the processed video to create a branded, ready-to-post reel.
+| Sl. No. | Tool / Library | Used For | Why Chosen |
+|---|---|---|---|
+| 1 | OpenCV | Frame access, grayscale, thresholding, contours | Lightweight and standard CV toolkit |
+| 2 | NumPy | Variance computation | Efficient numerical array processing |
+| 3 | FFmpeg | Audio extraction, crop, encode, render | Standard multimedia processing framework |
+| 4 | Whisper | Speech transcription | Strong open-source ASR baseline |
+| 5 | Tesseract OCR | On-screen text extraction | Mature local OCR engine |
+| 6 | Transformers | Vision backend loading | Supports local VLM experimentation |
+| 7 | Ollama | Local LLM serving | Simple local inference workflow |
+| 8 | PIL / Pilmoji | Overlay graphics | Text and emoji rendering for branding overlays |
 
 ---
 
-# 4. SIGNAL FUSION AND CONTENT GENERATION STRATEGY
-One of the central technical challenges in this project is that not all videos contain meaningful signal in the same modality. Some clips are narration-heavy and benefit from transcript. Others have weak or irrelevant audio but strong on-screen text. Some clips rely mostly on visible action. The system therefore uses evidence fusion rather than a single-source approach.
+# 4. TECHNICAL & IMPLEMENTATION DETAILS
 
-## 4.1 Why Signal Fusion is Necessary
-If transcript alone is used for every clip, silent or music-backed videos are poorly represented. If OCR alone is used, the system may overfit to source hooks and branding. If vision alone is used, the descriptions may become too generic. The implemented solution therefore evaluates the available evidence before prompt construction.
+## 4.1 Video Region Detection
+This is one of the key under-the-hood components for viva explanation. The current active-region detector is primarily a **temporal frame-variance method**.
 
-## 4.2 Current Evidence Strategy
-The system currently treats the following as candidate evidence sources:
+The implemented logic is:
 
-1. User guidance, if provided
-2. Spoken transcript
-3. OCR topic text
-4. OCR category hints
-5. Visual scene description
+1. sample frames at a fixed rate,
+2. convert each sampled frame to grayscale,
+3. stack the sampled frames,
+4. compute pixel-wise variance across time,
+5. normalize the variance map,
+6. threshold the map into a binary active-region mask,
+7. find contours in the thresholded mask,
+8. select the largest contour,
+9. return its bounding rectangle.
 
-Each source is scored using simple heuristics such as:
+So the current basis of active-region detection is:
+- frame variance,
+- thresholding,
+- contour extraction,
+- bounding-box selection.
 
-1. amount of usable content,
+This is not deep saliency prediction or optical-flow tracking. It is a lightweight motion/activity heuristic, chosen because it is computationally cheap, explainable, and effective enough for the current prototype.
+
+## 4.2 Cropping and Output Preparation
+After region detection, the system crops and resizes the video into vertical reel format. FFmpeg is used because it is stable and efficient for crop, scale, pad, and encode operations.
+
+## 4.3 Audio Extraction and Transcription
+Audio is extracted as mono PCM WAV using FFmpeg and then passed to Whisper. Whisper is a transformer-based automatic speech recognition model. In this project it is used as one semantic clue source, not as the sole representation of the video.
+
+## 4.4 OCR Extraction and Cleaning
+OCR is run on sampled frames from the original video because source overlays often contain the best topic clue. The OCR stage applies:
+
+1. grayscale conversion,
+2. resizing,
+3. denoising blur,
+4. Otsu thresholding,
+5. Tesseract OCR,
+6. heuristic cleaning and signal structuring.
+
+The OCR output is then split into:
+
+1. `topic_text`
+2. `category_hints`
+3. `branding_noise`
+
+This improves explainability and keeps the prompt cleaner than a raw OCR dump.
+
+## 4.5 Vision Caption Generation
+The current system does not use a true temporal video-language model. Instead, it performs sampled-frame visual understanding:
+
+1. sample candidate frames,
+2. select visually useful candidates,
+3. run image-captioning / VLM inference,
+4. treat the result as supporting evidence.
+
+This is a deliberate local-hardware compromise. It is cheaper than full video modeling but less robust for subtle action understanding.
+
+## 4.6 Evidence Fusion
+Transcript, OCR, vision, and optional user guidance are treated as candidate evidence sources. Each source is scored using heuristics such as:
+
+1. content amount,
 2. lexical diversity,
-3. number of meaningful words,
-4. source-specific bias,
-5. presence of filler or low-information terms.
+3. meaningful-word count,
+4. overlap with other evidence,
+5. source-specific noise penalties.
 
-The highest-quality source is marked as **Primary evidence**, while the others are treated as **Supporting evidence** or **Weak evidence**. This ranking is then passed to the language model as structured prompt context.
+The strongest source is labeled **Primary evidence** and the others are treated as **Supporting evidence** or **Weak evidence** before prompt construction.
 
-## 4.3 Current Practical Insight
-A key observation from current testing is that source OCR is often more important than transcript for repost-style educational reels, especially when the original content already includes a topic-setting overlay. This does not mean OCR is always dominant, but it shows that signal importance is dynamic and should be evaluated per video.
+## 4.7 Low-Confidence Handling
+The current implementation also includes a low-confidence path. If the available evidence is weak, contradictory, or noisy, the system shifts toward safer factual description rather than confident but unsupported explanation. This is an important reliability feature for ambiguous videos.
+
+## 4.8 Local LLM Text Generation
+The caption generator uses a locally served instruct model via Ollama. It constructs a structured prompt from ranked evidence, asks for one final hook-caption-hashtag set, validates outputs, and uses fallback handling when generations are weak or incomplete.
+
+## 4.9 Reel Rendering
+The final rendering stage combines:
+
+1. cropped video,
+2. generated hook overlay,
+3. target branding assets,
+4. localized watermark masking where needed,
+5. FFmpeg-based final video render.
 
 ---
 
-# 5. IMPLEMENTATION STATUS AND OBSERVATIONS
-At the current stage, the system has progressed from concept to working integrated prototype.
+# 5. CURRENT OBSERVATIONS & PROGRESS
 
-## Table 2: Current Progress Status
+## Table 3: Current Progress Status
 
 | Sl. No. | Area | Status | Remarks |
 |---|---|---|---|
-| 1 | Problem definition and scope | COMPLETED | Use case established |
-| 2 | Architecture design | COMPLETED | Modular pipeline defined |
-| 3 | Region detection | COMPLETED | Integrated and tested |
-| 4 | Video cropping and formatting | COMPLETED | Functional |
+| 1 | Problem framing and scope | COMPLETED | Research problem defined |
+| 2 | Pipeline architecture | COMPLETED | Modular design implemented |
+| 3 | Region detection | COMPLETED | Functional and integrated |
+| 4 | Cropping and formatting | COMPLETED | Functional |
 | 5 | Audio extraction and transcription | COMPLETED | Functional |
 | 6 | OCR extraction and cleaning | COMPLETED | Functional |
 | 7 | Vision caption generation | COMPLETED | Functional |
-| 8 | Evidence fusion logic | COMPLETED | Functional |
-| 9 | Hook, caption, and hashtag generation | COMPLETED | Functional |
-| 10 | Final reel rendering | COMPLETED | Functional |
-| 11 | Testing across multiple videos | IN PROGRESS | Ongoing |
-| 12 | Formal evaluation framework | PENDING | Planned |
+| 8 | Evidence fusion and LLM generation | COMPLETED | Functional |
+| 9 | Reel rendering | COMPLETED | Functional |
+| 10 | Evaluation framework | IN PROGRESS | Being formalized |
 
-## Table 3: Sample Runtime Snapshot
+## 5.1 Current Observations
+The following observations have emerged from current testing:
 
-| Stage | Approximate Runtime |
-|---|---|
-| Active region detection | Less than 1 second |
-| Cropping | 1 to 2 seconds |
-| Audio extraction | Less than 1 second |
-| Transcription | 2 to 3 seconds |
-| OCR | Around 3 seconds |
-| Vision captioning | 9 to 11 seconds |
-| Caption generation | 5 to 8 seconds |
-| Final rendering | 16 to 17 seconds |
-| End-to-end runtime | Around 40 to 42 seconds |
+1. OCR is often the strongest topic signal in repost-style educational clips.
+2. Transcript quality varies widely depending on audio quality and language conditions.
+3. Vision backends are useful but still prone to hallucination on subtle scenes.
+4. Dynamic evidence fusion is clearly more effective than trusting one modality blindly.
+5. Optional user context is highly useful for ambiguous or low-signal clips.
 
-## 5.1 Key Observations
-The current implementation shows that a local-first automation pipeline is feasible on an 8 GB consumer machine, provided the pipeline is carefully structured. However, practical testing also highlights the following:
+## Table 4: Proposed Evaluation Rubric
 
-1. OCR often carries the strongest topic clue in repost-style educational content.
-2. Vision captioning is useful but still generic in some cases.
-3. The local LLM can generate decent hooks and captions, but output quality remains inconsistent.
-4. Runtime is acceptable for offline batch preparation, though not for real-time interactive editing.
+| Criterion | Evaluation Type | Rationale |
+|---|---|---|
+| Topic correctness | Human qualitative rating | Checks whether the system understood what the video is about |
+| Hook relevance | Human qualitative rating | Checks whether the hook matches the content and is publishable |
+| Caption factuality | Human qualitative rating | Ensures the generated caption does not fake explanations |
+| Hashtag relevance | Human qualitative rating | Checks topical usefulness of hashtags |
+| Publishability | Human qualitative rating | Measures whether the full output is acceptable for posting |
+| Runtime | System metric | Measures practicality of the pipeline |
+| Transcript usefulness | System observation | Indicates contribution of ASR |
+| OCR usefulness | System observation | Indicates contribution of OCR |
+| Vision usefulness | System observation | Indicates contribution of VLM |
 
----
+The viva-ready answer for evaluation is therefore:
 
-# 6. DESIGN CONSIDERATIONS
-The following considerations influenced the design of the current system:
+**Primary output quality evaluation will be human-centered using a structured rubric. Secondary evaluation will include runtime and per-modality usefulness observations.**
 
-1. The system should operate primarily on local and open-source tools to reduce recurring cost and protect privacy.
-2. The architecture should remain modular so that individual models can be replaced later without redesigning the whole workflow.
-3. OCR and visual understanding should be separated conceptually because they operate on different useful representations of the same video.
-4. The system should remain usable on limited hardware, even if this introduces some latency and quality tradeoffs.
-5. The pipeline should prefer explainable heuristics where possible, especially in the evidence-fusion stage, so that behavior can be discussed clearly in the dissertation.
+This is more defensible than claiming the system can already judge caption quality automatically with a single metric.
 
 ---
 
-# 7. FUTURE PLAN
+# 6. FUTURE PLAN
 
-| Sl. No. | Phase | Work to be Done | Status |
-|---|---|---|---|
-| 1 | Mid-sem prototype completion | Stabilize current end-to-end pipeline and document architecture | COMPLETED |
-| 2 | Evaluation phase | Test across multiple video categories and record observations | IN PROGRESS |
-| 3 | Optimization phase | Benchmark local models, improve OCR filtering, refine prompts | PENDING |
-| 4 | Final dissertation refinement | Add structured evaluation, diagrams, screenshots, and discussion | PENDING |
-| 5 | Final submission | Complete report formatting, plagiarism check, and final submission | PENDING |
+The next planned steps are:
 
-The immediate future work will focus on better evaluation and model benchmarking rather than architectural redesign, because the core pipeline is already functional.
+1. expand the evaluation set across more video categories,
+2. improve multilingual robustness,
+3. strengthen OCR cleanup for difficult repost handles,
+4. refine low-confidence routing for ambiguous cases,
+5. improve overlay design and timed hook display,
+6. add tests for important helper functions and rendering logic,
+7. complete final dissertation refinement with figures, screenshots, and analysis.
 
 ---
 
-# 8. ABBREVIATIONS
+# 7. ABBREVIATIONS & REFERENCES
+
+## 7.1 Abbreviations
 
 | Abbreviation | Full Form |
 |---|---|
@@ -295,12 +346,11 @@ The immediate future work will focus on better evaluation and model benchmarking
 | VLM | Vision Language Model |
 | WILP | Work Integrated Learning Programmes |
 
----
-
-# References
+## 7.2 References
 1. Vaswani, A., et al. *Attention Is All You Need*. NeurIPS, 2017.
 2. Radford, A., et al. *Robust Speech Recognition via Large-Scale Weak Supervision*. ICML, 2023.
-3. Wang, C. Y., et al. *YOLOv10: Real-Time End-to-End Object Detection*. arXiv, 2024.
-4. Lewis, M., et al. *BART: Denoising Sequence-to-Sequence Pre-training for Natural Language Generation, Translation, and Comprehension*. ACL, 2020.
-5. Li, D., et al. *Deep Video Reframing: Learning to Crop for Social Media via Saliency-Aware Reinforcement Learning*. IEEE Transactions on Multimedia, 2022.
-6. FFmpeg Developers. *FFmpeg Documentation*. https://ffmpeg.org
+3. FFmpeg Developers. *FFmpeg Documentation*. https://ffmpeg.org
+4. Tesseract OCR Documentation. https://tesseract-ocr.github.io/
+5. OpenCV Documentation. https://opencv.org/
+6. Whisper Documentation / OpenAI Whisper repository.
+7. Hugging Face Transformers Documentation.
