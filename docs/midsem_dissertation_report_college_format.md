@@ -83,7 +83,6 @@ The current objectives are:
 4. Fuse these signals dynamically before text generation.
 5. Produce one hook, one caption, and one hashtag set using a local language model.
 6. Render a final branded reel suitable for reuse.
-7. Evaluate the current system with a clear, viva-ready methodology.
 
 The current scope includes region detection, cropping, transcription, OCR, vision captioning, evidence fusion, caption generation, and reel rendering. It does not yet include direct Instagram publishing, large-scale benchmarking against proprietary systems, or full legal/credit compliance automation.
 
@@ -182,7 +181,7 @@ Suggested diagram for final insertion:
 # 4. TECHNICAL & IMPLEMENTATION DETAILS
 
 ## 4.1 Video Region Detection
-This is one of the key under-the-hood components for viva explanation. The current active-region detector is primarily a **temporal frame-variance method**.
+The current active-region detector is primarily a **temporal frame-variance method**.
 
 The implemented logic is:
 
@@ -233,7 +232,7 @@ The current system does not use a true temporal video-language model. Instead, i
 
 1. sample candidate frames,
 2. select visually useful candidates,
-3. run image-captioning / VLM inference,
+3. run image-captioning / VLM inference guided by OCR hints,
 4. treat the result as supporting evidence.
 
 This is a deliberate local-hardware compromise. It is cheaper than full video modeling but less robust for subtle action understanding.
@@ -305,8 +304,6 @@ The following observations have emerged from current testing:
 | Transcript usefulness | System observation | Indicates contribution of ASR |
 | OCR usefulness | System observation | Indicates contribution of OCR |
 | Vision usefulness | System observation | Indicates contribution of VLM |
-
-The viva-ready answer for evaluation is therefore:
 
 **Primary output quality evaluation will be human-centered using a structured rubric. Secondary evaluation will include runtime and per-modality usefulness observations.**
 

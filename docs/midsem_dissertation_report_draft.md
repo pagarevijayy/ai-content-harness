@@ -74,7 +74,7 @@ The implemented pipeline can be summarized as:
 `Input Video -> Active Region Detection -> Cropping -> Audio Extraction -> Transcription -> OCR on Original Video -> Vision Caption on Cropped Video -> Evidence Fusion -> LLM Caption Generation -> Reel Rendering`
 
 ### 2.2 Architectural Rationale
-The design is intentionally modular. Each stage has a narrow responsibility and produces an intermediate output that can be inspected independently. This is useful for debugging, experimentation, and viva discussion because the system is explainable module by module.
+The design is intentionally modular. Each stage has a narrow responsibility and produces an intermediate output that can be inspected independently. 
 
 The most important design rationale is that the project treats transcript, OCR, and vision as **partial observers** of the same video rather than assuming that one source is always sufficient. This directly reflects practical testing:
 
@@ -130,10 +130,9 @@ The implemented system follows these principles:
 
 ## 4. Technical & Implementation Details
 
-### 4.1 Active Region Detection: What It Actually Does
-This was one of the viva questions raised earlier, so it is important to explain clearly.
+### 4.1 Active Region Detection: 
 
-The current active-region detector is primarily **frame-variance based**, not deep saliency detection and not optical flow. Conceptually, it works as follows:
+The current active-region detector is primarily **frame-variance based**. Conceptually, it works as follows:
 
 1. Sample frames from the input video at a fixed interval.
 2. Convert sampled frames to grayscale.
@@ -164,7 +163,7 @@ This step produces the video representation used later in visual captioning and 
 ### 4.3 Audio Extraction and Transcription
 Audio is extracted using FFmpeg into a mono 16 kHz WAV stream. The extracted audio is then passed to Whisper. Under the hood, Whisper is a transformer-based speech recognition system trained on large-scale weakly supervised audio-text pairs. In practical terms for this project, it converts the waveform into text that can be used as one semantic signal among several.
 
-The implementation also includes model unloading after transcription to reduce memory retention on 8 GB machines.
+The implementation also includes model unloading after transcription to reduce memory retention.
 
 ### 4.4 OCR Extraction and Cleaning
 OCR is performed on sampled frames of the **original** video.
@@ -261,7 +260,6 @@ This stage currently uses PIL/Pilmoji for the overlay PNG and FFmpeg for final c
 | Automated confidence / fallback refinement | In progress | Conservative handling introduced |
 
 ### 5.2 Current Technical Observations
-The most important mid-semester observations are:
 
 1. OCR is often the strongest topic signal in repost-style educational reels.
 2. Transcript quality varies significantly with source audio quality and language conditions.
@@ -270,7 +268,6 @@ The most important mid-semester observations are:
 5. Optional user context can strongly improve difficult edge cases.
 
 ### 5.3 How Output Quality Will Be Evaluated
-This question needs a clear answer for viva. The current evaluation stance is:
 
 **Primary evaluation will be human-centered qualitative evaluation using a structured rubric.**  
 This is more defensible than pretending that output quality can be fully judged by one automatic metric.
@@ -295,10 +292,8 @@ So the evaluation approach is:
 - **human rubric for content quality**
 - **system/runtime observations for technical performance**
 
-This is a clear and defensible answer for viva.
 
 ## 6. Future Plan
-The remaining work after mid-semester will focus on refinement rather than redesign.
 
 ### 6.1 Planned Technical Improvements
 
