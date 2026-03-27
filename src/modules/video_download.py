@@ -10,7 +10,7 @@ def download_video_and_metadata(url, download_path="../../data"):
         'format': 'bestvideo+bestaudio/best',
         'merge_output_format': 'mp4',
         'outtmpl': os.path.join(final_path, '%(title)s.%(ext)s'),
-        'cookiesfrombrowser': ('chrome',), 
+        # 'cookiesfrombrowser': ('chrome',), 
         'quiet': True,
         'restrictfilenames': True,
         'writeinfojson': False,         # Saves the .info.json file
