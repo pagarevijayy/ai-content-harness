@@ -111,16 +111,17 @@ pip install -r src/requirements.txt
 
 ### System Dependencies
 
-Install FFmpeg:
+Install:
 
 ```bash
-brew install ffmpeg
-```
+brew install ffmpeg-full
+# brew install tesseract # Note - ffmpeg-full installs tesseract as a dependency.
+# Note: while using moondream VLM - libvips dependency.
+# brew install libvips
+# brew install python@3.11
 
-Install Tesseract:
-
-```bash
-brew install tesseract
+# Install ollama if not installed already
+# curl -fsSL https://ollama.com/install.sh | sh
 ```
 
 Verify:
